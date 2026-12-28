@@ -198,7 +198,9 @@ class DiscsTest(unittest.TestCase):
 
         self.pack(self.psx / "b.zip", cd("b"))
         self.run_tool("ready", "psx")
-        self.assert_kept(self.pack(self.psx / "b.zip", cd("b")), "clashes with a different b.chd", others=["b.chd"])
+        other = self.pack(self.psx / "b.zip", cd("b"))
+        self.assertIn("compare  b.zip  (with the .chd that's already there)", self.run_tool("status")[1])
+        self.assert_kept(other, "clashes with a different b.chd", others=["b.chd"])
 
     def test_the_same_data_with_other_tracks_is_another_disc(self):
         files = cd("a")
