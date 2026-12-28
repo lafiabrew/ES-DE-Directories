@@ -88,7 +88,7 @@ def cue_lines(text):
             yield "file", file[1].replace("\\", "/").rsplit("/", 1)[-1]
         elif track := re.fullmatch(r"TRACK \d+ (MODE[12]/2352|AUDIO)", line):
             yield "track", track[1]
-        elif index := re.fullmatch(r"INDEX (\d+) (\d+):(\d+):(\d+)", line):
+        elif index := re.fullmatch(r"INDEX (0[01]) (\d+):(\d+):(\d+)", line):
             yield "index", tuple(map(int, index.groups()))
         elif line and not line.startswith(IGNORED_IN_CUE):
             raise Gap(f"its .cue has a line these tools can't check: {line}")
@@ -220,6 +220,6 @@ def shrink_loose(work, iso, command):
 
     def confirm():
         if disc_sha1(iso) != sha1(read(disc)):
-            raise Keep("reading it twice gave two different results")
+            raise Keep("it changed during the run, or reading it twice gave two different results")
 
     shrink(work, disc, iso.with_suffix(".chd"), command, confirm)

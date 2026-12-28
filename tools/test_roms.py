@@ -345,6 +345,7 @@ class ZipTest(Case):
             self.assertIn("extract  saved.zip  (moved to the originals, because of saved.sav)", output)
             self.assertIn("1 archive dealt with and moved to ROMs originals", output)
             self.assertNotIn("about.txt", output)
+        self.assertIn("Nothing is waiting", self.run_tool("status")[1])
 
     def test_status_predicts_the_run_and_changes_nothing(self):
         self.add_zip("new.zip", [("new.gba", ROM), ("about.txt", "hi"), ("guide.txt", "hi")])

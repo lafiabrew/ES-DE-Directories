@@ -83,7 +83,7 @@ Games go to `/sdcard/ROMs/<system>`. Your whole `bios` folder goes to `/sdcard/R
 ### Safety
 
 - **Bring your own games.** This repo holds no games, BIOS files or saves. Git ignores everything that isn't listed in `.gitignore`, so they can't be committed by accident.
-- **Nothing is removed on trust.** An original goes only after its game has been read back from disk and matches. A `.chd` must hold the identical disc. Anything doubtful is kept and reported.
+- **Nothing is removed on trust.** An original goes only after its game has been read back from disk and matches. A `.chd` must hold the identical disc. Extra data that some rips have after the disc's end is left out, so those originals are kept too. Anything doubtful is kept and reported.
 - **Text and pictures in an archive go with it.** If there's anything else beside the game, such as a save, the archive moves to `ROMs originals` instead. `make status` tells you beforehand.
 - **On an exFAT drive, every original is kept.** Use NTFS or a Linux drive for your main library.
 - **Never run `git clean -x`, `git clean -X` or `git stash --all` in here.** They remove ignored files, and those are your games.

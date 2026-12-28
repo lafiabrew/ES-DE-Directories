@@ -44,6 +44,8 @@ def handle_archive(path, system, work, would_add):
             would_add.update({name.casefold(): None for name in names})
         else:
             ready = unpack(path, archive, games, work, would_add)
+    if shrink and ready and not work:
+        return f"compare  {path.name}  (with the .chd that's already there)", others, bool(precious)
     aside = bool(precious) or not complete
     if work:
         remove(path, before, work.root if aside else None)
@@ -87,6 +89,8 @@ def handle_iso(path, system, work, would_add):
         discs.shrink_loose(work, path, system.chd)
         remove(path, before, work.root)
     would_add[path.with_suffix(".chd").name.casefold()] = None
+    if ready and not work:
+        return f"compare  {path.name}  (with the .chd that's already there)", [], True
     return f"{'move   ' if ready else 'shrink '}  {path.name}" + ("  (already shrunk)" if ready else ""), [], True
 
 
@@ -184,6 +188,8 @@ def show_status(root):
         if folder.waiting:
             folder.go()
             print()
+    if not any(folder.waiting for folder in folders):
+        print("Nothing is waiting.\n")
     if missing := sorted({program for folder in folders for program in folder.missing_programs()}):
         print(f"First install {' and '.join(missing)}: sudo apt install {' '.join(PACKAGES[program] for program in missing)}\n")
     if any(folder.system.chd or path.suffix.lower() == ".7z" for folder in folders for path in folder.waiting):
@@ -199,8 +205,9 @@ def get_ready(name, root):
         print(f"There's no {name} folder here.")
         return 1
     folder = Folder(name, root)
-    for program in folder.missing_programs():
-        print(f"{name} needs {program}, so nothing was changed. To install it: sudo apt install {PACKAGES[program]}")
+    if missing := folder.missing_programs():
+        packages = " ".join(PACKAGES[program] for program in missing)
+        print(f"{name} needs {' and '.join(missing)}, so nothing was changed. To install: sudo apt install {packages}")
         return 1
     try:
         with discs.Workspace() as work:

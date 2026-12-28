@@ -192,6 +192,7 @@ class DiscsTest(unittest.TestCase):
         shutil.rmtree(self.scratch / "ROMs originals")
         chd = (self.psp / "a.chd").read_bytes()
         (self.psp / "a.iso").write_bytes(iso())
+        self.assertIn("compare  a.iso  (with the .chd that's already there)", self.run_tool("status")[1])
         self.assert_kept(self.psp / "a.iso", "clashes with a different a.chd", others=["a.chd"])
         self.assertEqual((self.psp / "a.chd").read_bytes(), chd)
 
@@ -228,6 +229,7 @@ class DiscsTest(unittest.TestCase):
             "needs x (Track 2).bin": {name: data for name, data in good.items() if "Track 2" not in name},
             "part-way through a sector": {**good, "x (Track 2).bin": good["x (Track 2).bin"][:-100]},
             "can't check: PREGAP 00:02:00": {**good, "x.cue": cue.replace("INDEX 00 00:00:00", "PREGAP 00:02:00").encode()},
+            "can't check: INDEX 02 00:03:00": {**good, "x.cue": f"{cue}    INDEX 02 00:03:00\r\n".encode()},  # A .chd can't keep it.
             "can't check: TRACK 01 MODE1/2048": {**good, "x.cue": cue.replace("MODE2/2352", "MODE1/2048").encode()},
             "no .cue inside uses y.bin": {**good, "y.bin": os.urandom(2352)},  # Another disc, perhaps.
             "lists no tracks": {**good, "x.cue": b"REM nothing here"},
@@ -354,7 +356,7 @@ class DiscsTest(unittest.TestCase):
         with mock.patch.object(shutil, "which", return_value=None):
             code, output = self.run_tool("ready", "psp")
             self.assertEqual(code, 1)
-            self.assertIn("sudo apt install", output)
+            self.assertIn("sudo apt install 7zip mame-tools", output)
             self.assertIn("later    b.7z", self.run_tool("status")[1])
         self.assertEqual(self.files(self.psp), ["a.7z", "b.7z"])
         code, output = self.run_tool("ready", "psp")
