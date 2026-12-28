@@ -1,159 +1,112 @@
-"""Extract zipped ROMs, check each one on disk, then delete the zips.
+"""Get the games in each folder ready to play, and prove every result before removing anything.
 
-Run it through the Makefile: `make status`, then `make gba`.
+Run it through the Makefile: `make status`, then for example `make gba`.
 """
 
 import argparse
+import collections
 import contextlib
-import os
-import secrets
+import errno
 import shutil
+import sys
 import zipfile
 import zlib
 from pathlib import Path
 
-# The folder that holds gba, psp and so on. In a plain clone of the repo, that's ROMs.
-ROOT = Path(__file__).resolve().parent.parent
-if not (ROOT / "gba").is_dir():
-    ROOT = ROOT / "ROMs"
+import discs
+import gaps
+from archives import ARCHIVES, DAMAGED, matches, open_archive
+from files import Keep, originals, place, read, set_aside, version
+from systems import ROOT, SYSTEMS
 
-# The only folders this tool touches, and the ROM types to look for in each.
-# Never add bios or an arcade folder: emulators load those zips as they are.
-SYSTEMS = {"gba": (".gba",)}
-
-CHUNK = 1024 * 1024
-
-
-class Keep(Exception):
-    """A reason to keep a zip."""
+# What each system can need, and the Ubuntu package it comes in.
+PACKAGES = {"7z": "7zip", "chdman": "mame-tools"}
+# What can go when an archive is deleted. With anything else inside, such as a save, the archive is set aside instead.
+HARMLESS = {".txt", ".nfo", ".diz", ".url", ".md", ".htm", ".html", ".jpg", ".jpeg", ".png", ".gif"}
 
 
-def base_name(entry):
-    """Drop any folders, so nothing can land outside the ROM folder."""
-    return entry.filename.replace("\\", "/").rsplit("/", 1)[-1]
+def handle_archive(path, system, work, would_add):
+    """Unpack or shrink the games in an archive, or without `work` only check that it could be done.
 
-
-def version(stat):
-    """Tell a file apart from a different one saved over it."""
-    return stat.st_ino, stat.st_size, stat.st_mtime_ns
-
-
-def fills_its_file(file, archive):
-    """Check that a zip starts at the first byte, ends at the last, and lists every file it promises.
-
-    Otherwise an unfinished zip full of zips could pass for one of the zips inside it.
+    Returns what was done, the names of the other files inside, and whether the archive is set aside instead of deleted.
+    Raises Keep if it must stay.
     """
-    entries = archive.infolist()
-    file.seek(-22 - len(archive.comment), os.SEEK_END)
-    record = file.read(22)
-    return (record.startswith(b"PK\x05\x06")
-            and int.from_bytes(record[10:12], "little") == len(entries)
-            and min(entry.header_offset for entry in entries) == 0)
+    before, complete = version(path), True
+    with open_archive(path) as archive:
+        games, others, shrink = discs.sort_contents(archive, system)
+        archive.check()
+        precious = [name for name in others if Path(name).suffix.lower() not in HARMLESS]
+        if shrink:
+            names = [entry.name.rsplit(".", 1)[0] + ".chd" for entry in games if entry.name.lower().endswith(discs.disc_type(system))]
+            ready = all(path.with_name(name).exists() or name.casefold() in would_add for name in names)
+            if work:
+                complete = discs.shrink_archive(work, archive, games, path.parent, system.chd)
+            would_add.update({name.casefold(): None for name in names})
+        else:
+            ready = unpack(path, archive, games, work, would_add)
+    aside = bool(precious) or not complete
+    if work:
+        remove(path, before, work.root if aside else None)
+    notes = [f"already {'shrunk' if shrink else 'extracted'}"] if ready else []
+    notes += [f"moved to the originals, because of {precious[0]}"] if precious else []
+    action = "move   " if ready and aside else "delete " if ready else "shrink " if shrink else "extract"
+    return f"{action}  {path.name}" + (f"  ({', '.join(notes)})" if notes else ""), others, aside
 
 
-def list_contents(archive, extensions):
-    """Return a zip's ROM entries, and the names of any other files in it."""
-    roms, extras = [], []
-    for entry in archive.infolist():
-        name = base_name(entry)
-        if name.lower().endswith(extensions):
-            roms.append(entry)
-        elif name:
-            extras.append(name)
-    if not roms:
-        raise Keep(f"no {' or '.join(extensions)} inside")
-    # Windows ignores case, so Game.gba and game.GBA would be one file.
-    if len({base_name(rom).casefold() for rom in roms}) < len(roms):
-        raise Keep("two ROMs inside have the same name")
-    if any(entry.flag_bits & 1 for entry in archive.infolist()):
-        raise Keep("password-protected")
-    if not all(rom.file_size for rom in roms):
-        raise Keep("a ROM inside is empty")
-    return roms, extras
+def unpack(path, archive, games, work, would_add):
+    """Extract the games that aren't there yet. Returns True if they all were."""
+    missing = []
+    for entry in games:
+        target = path.with_name(entry.name)
+        # Checking writes nothing, so it lists games in would_add for later archives to see.
+        earlier = would_add.get(target.name.casefold())
+        if earlier:
+            same = (earlier.size, earlier.crc) == (entry.size, entry.crc)
+        elif target.exists():
+            same = matches(target, entry)
+        else:
+            missing.append((entry, target))
+            continue
+        if not same:
+            raise Keep(f"clashes with a different {target.name}")
+    for entry, target in missing:
+        if work:
+            with archive.open(entry) as source:
+                place(iter(lambda: source.read(1024 * 1024), b""), target, lambda copy, entry=entry: matches(copy, entry))
+        else:
+            would_add[target.name.casefold()] = entry
+    return not missing
 
 
-def matches(path, entry):
-    """Read a file from disk and compare it with the zip's record of it."""
-    if path.stat().st_size != entry.file_size:
-        return False
-    checksum = 0
-    with open(path, "rb") as file:
-        while chunk := file.read(CHUNK):
-            checksum = zlib.crc32(chunk, checksum)
-    return checksum == entry.CRC
+def handle_iso(path, system, work, would_add):
+    """Shrink a loose ISO, then move the original out of the way."""
+    before = version(path)
+    discs.length_of(path)  # Notices one that is still being copied.
+    ready = path.with_suffix(".chd").exists() or path.with_suffix(".chd").name.casefold() in would_add
+    if work:
+        discs.shrink_loose(work, path, system.chd)
+        remove(path, before, work.root)
+    would_add[path.with_suffix(".chd").name.casefold()] = None
+    return f"{'move   ' if ready else 'shrink '}  {path.name}" + ("  (already shrunk)" if ready else ""), [], True
 
 
-def extract(archive, entry, target):
-    """Write one ROM. It only gets its real name once it has been checked."""
-    temp = target.with_name(f".roms-{secrets.token_hex(8)}.part")
+def remove(path, before, root):
+    """Delete a file that's no longer needed, or set it aside if `root` is given."""
+    if version(path) != before:
+        raise Keep("ready, but the original was replaced while this was running")
     try:
-        with archive.open(entry) as source, open(temp, "xb") as output:
-            shutil.copyfileobj(source, output, CHUNK)
-            output.flush()
-            os.fsync(output.fileno())
-        if not matches(temp, entry):
-            raise Keep("the extracted ROM did not match the zip")
-        try:
-            os.link(temp, target)  # Unlike a rename, this can't replace a file.
-        except FileExistsError:
-            raise Keep(f"{target.name} appeared while this was running") from None
-    finally:
-        temp.unlink(missing_ok=True)
-
-
-def handle_zip(zip_path, extensions, for_real, would_add):
-    """Extract a zip and delete it, or only check that this would work.
-
-    Checking writes nothing, so it lists ROMs in would_add for later zips to see.
-    Returns what was done, for printing, and the names of the other files in the zip.
-    Raises an error if the zip was kept.
-    """
-    before = version(zip_path.stat())
-    with open(zip_path, "rb") as file, zipfile.ZipFile(file) as archive:
-        roms, extras = list_contents(archive, extensions)
-        if not fills_its_file(file, archive):
-            raise Keep("unfinished or corrupt, or an unusual kind of zip")
-        # Reading a file to its end checks its name and CRC. testzip() can miss a damaged name.
-        for entry in archive.infolist():
-            with archive.open(entry) as inside:
-                while inside.read(CHUNK):
-                    pass
-        missing = []
-        for entry in roms:
-            target = zip_path.with_name(base_name(entry))
-            earlier = would_add.get(target.name.casefold())
-            if earlier:
-                same = (earlier.file_size, earlier.CRC) == (entry.file_size, entry.CRC)
-            elif target.exists():
-                same = matches(target, entry)
-            else:
-                missing.append((entry, target))
-                continue
-            if not same:
-                raise Keep(f"clashes with a different {target.name}")
-        for entry, target in missing:
-            if for_real:
-                extract(archive, entry, target)
-            else:
-                would_add[target.name.casefold()] = entry
-    if for_real:
-        try:
-            if version(zip_path.stat()) != before:
-                raise Keep("extracted, but the zip was replaced while this was running")
-            zip_path.unlink()
-        except OSError:
-            raise Keep("extracted, but the zip could not be deleted. "
-                       "Is another program using it?") from None
-    if missing:
-        return f"extract  {zip_path.name}", extras
-    return f"delete   {zip_path.name}  (already extracted)", extras
+        set_aside(path, root) if root else path.unlink()
+    except OSError:
+        raise Keep("ready, but the original could not be deleted or moved. Is another program using it?") from None
 
 
 def explain(error):
     if isinstance(error, (zipfile.BadZipFile, zlib.error, EOFError)):
-        return "unfinished or corrupt"
+        return DAMAGED
     if isinstance(error, PermissionError):
         return "permission denied. Is another program using it?"
+    if getattr(error, "errno", None) == errno.ENOSPC:
+        return f"a disk is full. Besides this one, it needs room in {discs.WORK.parent}"
     return getattr(error, "strerror", None) or str(error) or type(error).__name__
 
 
@@ -161,58 +114,113 @@ def count(number, word):
     return f"{number} {word}{'' if number == 1 else 's'}"
 
 
-def handle_folder(folder, extensions, for_real):
-    """Go through a folder's zips. Returns how many were kept."""
-    if for_real:
-        for leftover in folder.glob(".roms-*.part"):  # From an interrupted run.
-            with contextlib.suppress(OSError):
-                leftover.unlink()
-    files = sorted(folder.iterdir())
-    zips = [path for path in files if path.suffix.lower() == ".zip"]
-    ready = [path for path in files if path.name.lower().endswith(extensions)]
-    print(f"{folder.name}: {count(len(zips), 'zip')} waiting, {count(len(ready), 'ROM')} ready")
+def waiting_in(folder, system):
+    """The files in a folder that still need work."""
+    types = {*ARCHIVES, *([".iso"] if system.chd and discs.disc_type(system) == ".iso" else [])}
+    return sorted(path for path in folder.iterdir() if path.suffix.lower() in types and path.is_file())
 
-    kept, would_add, not_kept = 0, {}, {}
-    for zip_path in zips:
-        try:
-            line, extras = handle_zip(zip_path, extensions, for_real, would_add)
-            for name in extras:
-                not_kept.setdefault(name, []).append(zip_path.name)
-        except Exception as error:  # Whatever went wrong, keep the zip and carry on.
-            kept += 1
-            line = f"KEEP     {zip_path.name}  ({explain(error)})"
-        print(f"  {line}", flush=True)
 
-    if not_kept:
-        print("Not kept, because they aren't ROMs:")
-    for name, holders in sorted(not_kept.items(), key=lambda item: len(item[1])):
-        print(f"  {name}  (in {holders[0] if len(holders) == 1 else count(len(holders), 'zip')})")
-    done = count(len(zips) - kept, "zip")
-    if zips and for_real:
-        print(f"Done: {done} extracted, checked and deleted. {kept} kept.")
-    elif zips:
-        print(f"`make {folder.name}` would extract and permanently delete {done}, and keep {kept}.")
-    return kept
+class Folder:
+    """One run through a folder. Without `work`, it only says what would happen."""
+
+    def __init__(self, name, root):
+        self.name, self.path, self.system, self.root = name, root / name, SYSTEMS[name], root
+        self.waiting = waiting_in(self.path, self.system)
+        self.ready = sum(path.name.lower().endswith(self.system.games) for path in self.path.iterdir())
+
+    def missing_programs(self):
+        needed = {"7z": any(path.suffix.lower() == ".7z" for path in self.waiting), "chdman": self.system.chd and self.waiting}
+        return [name for name in needed if needed[name] and not shutil.which(name)]
+
+    def go(self, work=None):
+        """Deal with every file, printing a line for each. Returns how many were kept."""
+        if work:
+            for leftover in self.path.glob(".roms-*.part"):  # From an interrupted run.
+                with contextlib.suppress(OSError):
+                    leftover.unlink()
+        print(f"{self.name}: {count(len(self.waiting), 'file')} waiting, {count(self.ready, 'game')} ready")
+        kept, not_kept, would_add, done = 0, {}, {}, collections.Counter()
+        unreadable = [path for path in self.waiting if path.suffix.lower() == ".7z"] if "7z" in self.missing_programs() else []
+        for path in unreadable:
+            print(f"  later    {path.name}  (needs 7-Zip)")
+        for path in self.waiting:
+            if path in unreadable:
+                continue
+            if work and sys.stdout.isatty():
+                print(f"  working on {path.name}", end="\r", flush=True)
+            loose = path.suffix.lower() == ".iso"
+            try:
+                line, others, aside = (handle_iso if loose else handle_archive)(path, self.system, work, would_add)
+                done["iso" if loose else "aside" if aside else "deleted"] += 1
+                for name in [] if aside else others:
+                    not_kept.setdefault(name, []).append(path.name)
+            except Exception as error:  # Whatever went wrong, keep the file and carry on.
+                kept += 1
+                line = f"KEEP     {path.name}  ({explain(error)})"
+            print(f"\033[K  {line}" if work and sys.stdout.isatty() else f"  {line}", flush=True)
+        if not_kept:
+            print("Not kept, because they aren't games:")
+        for name, holders in sorted(not_kept.items(), key=lambda item: len(item[1])):
+            print(f"  {name}  (in {holders[0] if len(holders) == 1 else count(len(holders), 'archive')})")
+        self.sum_up(work, done, kept)
+        return kept
+
+    def sum_up(self, work, done, kept):
+        parts = []
+        if done["deleted"] or not done:
+            parts.append(f"{count(done['deleted'], 'archive')} " + ("dealt with and deleted" if work else "permanently deleted once its games are ready"))
+        if done["aside"]:
+            parts.append(f"{count(done['aside'], 'archive')} dealt with and moved to {originals(self.root).name}")
+        if done["iso"]:
+            parts.append(f"{count(done['iso'], 'ISO')} shrunk and moved to {originals(self.root).name}")
+        if done or kept:
+            print(f"{'Done' if work else f'With `make {self.name}`'}: {', '.join(parts)}. {kept} kept.")
+
+
+def show_status(root):
+    """Preview every folder, and name everything that needs a hand."""
+    folders = [Folder(name, root) for name in SYSTEMS if (root / name).is_dir()]
+    for folder in folders:
+        if folder.waiting:
+            folder.go()
+            print()
+    if missing := sorted({program for folder in folders for program in folder.missing_programs()}):
+        print(f"First install {' and '.join(missing)}: sudo apt install {' '.join(PACKAGES[program] for program in missing)}\n")
+    if any(folder.system.chd or path.suffix.lower() == ".7z" for folder in folders for path in folder.waiting):
+        print("Discs and .7z files are only read in full during the run. Any that turn out to be damaged are kept.\n")
+    gaps.show_short(root)
+    print("Ready to play:", ", ".join(f"{folder.name} {folder.ready}" for folder in folders if folder.ready) or "nothing yet")
+    return 0
+
+
+def get_ready(name, root):
+    """Deal with one folder for real. Returns the exit code."""
+    if not (root / name).is_dir():
+        print(f"There's no {name} folder here.")
+        return 1
+    folder = Folder(name, root)
+    for program in folder.missing_programs():
+        print(f"{name} needs {program}, so nothing was changed. To install it: sudo apt install {PACKAGES[program]}")
+        return 1
+    try:
+        with discs.Workspace() as work:
+            work.root = root
+            return 1 if folder.go(work) else 0
+    except discs.Busy:
+        print("An earlier run is still finishing. Try again in a minute.")
+        return 1
+    except KeyboardInterrupt:
+        print("\nStopped safely. Run it again to carry on.")
+        return 130
 
 
 def main(args=None, root=ROOT):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("status", help="show what extract would do, without changing anything")
-    extract_command = commands.add_parser("extract", help="extract, check, then delete the zips")
-    extract_command.add_argument("system", choices=SYSTEMS)
+    commands.add_parser("status", help="show what would happen, without changing anything")
+    commands.add_parser("ready", help="get a folder's games ready to play").add_argument("system", choices=SYSTEMS)
     options = parser.parse_args(args)
-
-    if options.command == "status":
-        for system, extensions in SYSTEMS.items():
-            handle_folder(root / system, extensions, for_real=False)
-        return 0
-    try:
-        kept = handle_folder(root / options.system, SYSTEMS[options.system], for_real=True)
-    except KeyboardInterrupt:
-        print("\nStopped safely. Run it again to carry on.")
-        return 130
-    return 1 if kept else 0
+    return show_status(root) if options.command == "status" else get_ready(options.system, root)
 
 
 if __name__ == "__main__":

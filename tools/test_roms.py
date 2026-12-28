@@ -7,26 +7,29 @@ import resource
 import shutil
 import signal
 import subprocess
-import sys
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
 from unittest import mock
 
+import discs
 import roms
 
 ROM = os.urandom(50_000)
 OTHER_ROM = os.urandom(50_000)
 
 
-class RomsTest(unittest.TestCase):
+class Case(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.root = Path(scratch.name)
-        self.gba = self.root / "gba"
-        self.gba.mkdir()
+        self.gba = self.root / "ROMs" / "gba"
+        self.gba.mkdir(parents=True)
+        work = mock.patch.object(discs, "WORK", self.root / "work")
+        work.start()
+        self.addCleanup(work.stop)
 
     def add_zip(self, name, files, damage_at=None):
         """Damaging a zip leaves it listing normally, with one file's data corrupt."""
@@ -45,7 +48,7 @@ class RomsTest(unittest.TestCase):
         output = io.StringIO()
         with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
             try:
-                code = roms.main(args, root=self.root)
+                code = roms.main(args, root=self.root / "ROMs")
             except SystemExit as stop:
                 code = stop.code
         return code, output.getvalue()
@@ -56,20 +59,22 @@ class RomsTest(unittest.TestCase):
     def assert_kept(self, zip_path, reason, also_there=()):
         """The zip survives untouched, the run fails, and the reason is shown."""
         before = zip_path.read_bytes()
-        code, output = self.run_tool("extract", "gba")
+        code, output = self.run_tool("ready", "gba")
         self.assertEqual(code, 1, output)
         self.assertIn(zip_path.name, output)
         self.assertIn(reason, output)
         self.assertEqual(zip_path.read_bytes(), before)
         self.assertEqual(self.files(), sorted([zip_path.name, *also_there]))
 
+
+class ZipTest(Case):
     # Zips that should be extracted and deleted
 
     def test_awkward_names_are_extracted_and_zips_deleted(self):
         names = ["Cats & Dogs (USA)", "Pirate's Island [!]", "100% $HOME; `x`"]
         for name in names:
             self.add_zip(f"{name}.zip", [(f"{name}.gba", ROM), ("about.txt", "hi")])
-        code, output = self.run_tool("extract", "gba")
+        code, output = self.run_tool("ready", "gba")
         self.assertEqual(code, 0, output)
         self.assertEqual(self.files(), sorted(f"{name}.gba" for name in names))
         for path in self.gba.iterdir():
@@ -77,15 +82,15 @@ class RomsTest(unittest.TestCase):
 
     def test_rom_paths_inside_a_zip_cannot_escape_the_folder(self):
         self.add_zip("game.ZIP", [("../../up.GBA", ROM), ("sub\\dir\\win.gba", OTHER_ROM)])
-        code, output = self.run_tool("extract", "gba")
+        code, output = self.run_tool("ready", "gba")
         self.assertEqual(code, 0, output)
         self.assertEqual(self.files(), ["up.GBA", "win.gba"])
-        self.assertEqual([path.name for path in self.root.iterdir()], ["gba"])
+        self.assertEqual([path.name for path in self.gba.parent.iterdir()], ["gba"])
 
     def test_zip_is_deleted_when_its_rom_is_already_there(self):
         self.add_zip("game.zip", [("game.gba", ROM)])
         (self.gba / "game.gba").write_bytes(ROM)
-        code, output = self.run_tool("extract", "gba")
+        code, output = self.run_tool("ready", "gba")
         self.assertEqual(code, 0, output)
         self.assertEqual(self.files(), ["game.gba"])
         self.assertEqual((self.gba / "game.gba").read_bytes(), ROM)
@@ -96,13 +101,13 @@ class RomsTest(unittest.TestCase):
         if child == 0:  # A copy of this process, killed once the ROM is written but not yet checked.
             try:
                 os.fsync = lambda descriptor: os.kill(os.getpid(), signal.SIGKILL)
-                self.run_tool("extract", "gba")
+                self.run_tool("ready", "gba")
             finally:
                 os._exit(1)
         self.assertEqual(os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]), -signal.SIGKILL)
         self.assertEqual(len(self.files()), 2)  # The zip and a temp file...
         self.assertFalse([name for name in self.files() if name.endswith(".gba")])  # ...but no ROM.
-        code, output = self.run_tool("extract", "gba")
+        code, output = self.run_tool("ready", "gba")
         self.assertEqual(code, 0, output)
         self.assertEqual(self.files(), ["game.gba"])
         self.assertEqual((self.gba / "game.gba").read_bytes(), ROM)
@@ -110,7 +115,7 @@ class RomsTest(unittest.TestCase):
     def test_a_zip_of_several_is_finished_when_one_rom_is_already_there(self):
         self.add_zip("pair.zip", [("a.gba", ROM), ("b.gba", OTHER_ROM)])
         (self.gba / "a.gba").write_bytes(ROM)
-        code, output = self.run_tool("extract", "gba")
+        code, output = self.run_tool("ready", "gba")
         self.assertEqual(code, 0, output)
         self.assertEqual(self.files(), ["a.gba", "b.gba"])
         self.assertEqual((self.gba / "b.gba").read_bytes(), OTHER_ROM)
@@ -273,7 +278,7 @@ class RomsTest(unittest.TestCase):
                     replace(path)
 
                 with mock.patch("os.fsync", another_program_replaces_it):
-                    code, output = self.run_tool("extract", "gba")
+                    code, output = self.run_tool("ready", "gba")
                 self.assertEqual(code, 1, output)
                 self.assertIn("replaced", output)
                 self.assertEqual(path.read_bytes(), replacement)
@@ -292,7 +297,7 @@ class RomsTest(unittest.TestCase):
         with mock.patch.object(Path, "unlink", windows_has_it_open):
             self.assert_kept(path, "could not be deleted", also_there=["game.gba"])
         self.assertEqual((self.gba / "game.gba").read_bytes(), ROM)
-        self.assertEqual(self.run_tool("extract", "gba")[0], 0)
+        self.assertEqual(self.run_tool("ready", "gba")[0], 0)
         self.assertEqual(self.files(), ["game.gba"])
 
     # The run as a whole
@@ -304,7 +309,7 @@ class RomsTest(unittest.TestCase):
         content[8] = content[content.rindex(b"PK\x01\x02") + 10] = 9  # A compression type Python can't read.
         unusual.write_bytes(content)
         self.add_zip("c-good.zip", [("c-good.gba", ROM)])
-        code, output = self.run_tool("extract", "gba")
+        code, output = self.run_tool("ready", "gba")
         self.assertEqual(code, 1, output)
         self.assertIn("compression method is not supported", output)
         self.assertEqual(self.files(), ["a-broken.zip", "b-unusual.zip", "c-good.gba"])
@@ -322,11 +327,24 @@ class RomsTest(unittest.TestCase):
             real_unlink(target, *args, **kwargs)
 
         with mock.patch.object(Path, "unlink", windows_has_the_first_temp_file_open):
-            code, output = self.run_tool("extract", "gba")
+            code, output = self.run_tool("ready", "gba")
         self.assertEqual(code, 1, output)
         self.assertNotIn("b.zip", self.files())
-        self.assertEqual(self.run_tool("extract", "gba")[0], 0)
+        self.assertEqual(self.run_tool("ready", "gba")[0], 0)
         self.assertEqual(self.files(), ["a.gba", "b.gba"])
+
+    def test_a_zip_that_also_holds_a_save_is_set_aside_instead(self):
+        path = self.add_zip("saved.zip", [("saved.gba", ROM), ("saved.sav", "a save"), ("about.txt", "hi")])
+        self.add_zip("plain.zip", [("plain.gba", ROM)])
+        before = path.read_bytes()
+        _, preview = self.run_tool("status")
+        code, run = self.run_tool("ready", "gba")
+        self.assertEqual((code, self.files()), (0, ["plain.gba", "saved.gba"]), run)
+        self.assertEqual((self.root / "ROMs originals/gba/saved.zip").read_bytes(), before)
+        for output in (preview, run):
+            self.assertIn("extract  saved.zip  (moved to the originals, because of saved.sav)", output)
+            self.assertIn("1 archive dealt with and moved to ROMs originals", output)
+            self.assertNotIn("about.txt", output)
 
     def test_status_predicts_the_run_and_changes_nothing(self):
         self.add_zip("new.zip", [("new.gba", ROM), ("about.txt", "hi"), ("guide.txt", "hi")])
@@ -351,33 +369,94 @@ class RomsTest(unittest.TestCase):
         self.assertEqual(code, 0, preview)
         self.assertEqual(snapshot(), before)
         # A file that is in most zips is only mentioned once, so an unusual one stands out.
-        self.assertIn("  guide.txt  (in new.zip)\n  about.txt  (in 2 zips)\n", preview)
-        self.assertIn("delete 6 zips, and keep 3", preview)
-        _, run = self.run_tool("extract", "gba")
+        self.assertIn("  guide.txt  (in new.zip)\n  about.txt  (in 2 archives)\n", preview)
+        self.assertIn("6 archives permanently deleted once its games are ready. 3 kept.", preview)
+        _, run = self.run_tool("ready", "gba")
         self.assertEqual(preview.count("\n  "), 9 + 2)
-        self.assertEqual(preview.splitlines()[:-1], run.splitlines()[:-1])
-
-    def test_games_are_found_in_a_plain_clone_and_in_an_existing_folder(self):
-        for label, games, others in (("clone", "clone/ROMs/gba", "clone/tools"), ("existing", "existing/gba", "existing/ROMs/gba")):
-            with self.subTest(label):
-                (self.root / games).mkdir(parents=True)
-                (self.root / games / "one.gba").write_bytes(ROM)
-                (self.root / others).mkdir(parents=True)
-                tool = self.root / label / "tools" / "roms.py"
-                tool.parent.mkdir(exist_ok=True)
-                shutil.copy(roms.__file__, tool)
-                result = subprocess.run([sys.executable, "-B", tool, "status"], capture_output=True, text=True)
-                self.assertIn("1 ROM ready", result.stdout, result.stderr)
+        self.assertEqual(preview.splitlines()[:-3], run.splitlines()[:-1])
 
     def test_only_listed_folders_can_be_extracted(self):
-        (self.root / "bios").mkdir()
-        arcade = self.root / "bios" / "neogeo.zip"
+        arcade = self.root / "ROMs" / "bios" / "neogeo.zip"
+        arcade.parent.mkdir()
         with zipfile.ZipFile(arcade, "w") as archive:
             archive.writestr("game.gba", ROM)
         for name in ("bios", "../bios", "gba/../bios"):
-            code, output = self.run_tool("extract", name)
+            code, output = self.run_tool("ready", name)
             self.assertEqual(code, 2, output)
         self.assertTrue(arcade.exists())
+
+    def test_a_second_run_waits_for_the_first(self):
+        path = self.add_zip("game.zip", [("game.gba", ROM)])
+        with discs.Workspace():
+            code, output = self.run_tool("ready", "gba")
+        self.assertEqual(code, 1)
+        self.assertIn("still finishing", output)
+        self.assertTrue(path.exists())
+        self.assertEqual(self.run_tool("ready", "gba")[0], 0)
+
+
+@unittest.skipUnless(shutil.which("7z"), "needs 7-Zip")
+class SevenZipTest(Case):
+
+    def add_7z(self, name, files, *options):
+        inside = self.root / "inside"
+        shutil.rmtree(inside, ignore_errors=True)
+        for inner_name, data in files:
+            (inside / inner_name).parent.mkdir(parents=True, exist_ok=True)
+            (inside / inner_name).write_bytes(data)
+        subprocess.run(["7z", "a", "-mx1", *options, self.gba / name, "."], cwd=inside, check=True, stdout=subprocess.DEVNULL)
+        return self.gba / name
+
+    def test_7z_games_are_extracted_and_checked(self):
+        names = ["Cats & Dogs (USA)", "Pirate's Island [!]", "100% $HOME; `x`", "-dash", "@at", "Pok\u00e9 \u2605"]
+        for name in names:
+            self.add_7z(f"{name}.7z", [(f"some folder/{name}.gba", ROM), ("about.txt", b"hi")])
+        code, output = self.run_tool("ready", "gba")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.files(), sorted(f"{name}.gba" for name in names))
+        self.assertTrue(all(path.read_bytes() == ROM for path in self.gba.iterdir()))
+        self.assertIn("about.txt  (in 6 archives)", output)
+
+    def test_7z_already_extracted_or_clashing(self):
+        self.add_7z("same.7z", [("same.gba", ROM)])
+        (self.gba / "same.gba").write_bytes(ROM)
+        self.add_7z("other.7z", [("other.gba", ROM)])
+        (self.gba / "other.gba").write_bytes(OTHER_ROM)
+        code, output = self.run_tool("ready", "gba")
+        self.assertEqual(code, 1, output)
+        self.assertEqual(self.files(), ["other.7z", "other.gba", "same.gba"])
+        self.assertEqual((self.gba / "other.gba").read_bytes(), OTHER_ROM)
+
+    def test_untrustworthy_7z_files_are_kept(self):
+        good = self.add_7z("a.7z", [("a.gba", ROM)]).read_bytes()
+        second = self.add_7z("b.7z", [("b.gba", OTHER_ROM)]).read_bytes()
+        flipped = bytearray(good)
+        flipped[len(good) // 2] ^= 0xFF
+        for path in self.gba.iterdir():
+            path.unlink()
+        for problem, content in {"unfinished": good[:-1000], "damaged": bytes(flipped), "with something after it": good + b"junk",
+                                 "two joined together": good + second, "not a 7z": b"nonsense", "empty": b""}.items():
+            with self.subTest(problem):
+                path = self.gba / "x.7z"
+                path.write_bytes(content)
+                self.assert_kept(path, "unfinished or corrupt")
+
+    def test_a_7z_in_use_is_not_called_damaged(self):
+        path = self.add_7z("busy.7z", [("busy.gba", ROM)])
+        with mock.patch("archives.open", side_effect=PermissionError(13, "Permission denied"), create=True):
+            self.assert_kept(path, "Is another program using it?")
+
+    def test_locked_7z_files_are_kept_without_asking_for_a_password(self):
+        for option in ("-mhe=off", "-mhe=on"):
+            with self.subTest(option):
+                path = self.add_7z("x.7z", [("a.gba", ROM)], "-psecret", option)
+                self.assert_kept(path, "password-protected")
+                path.unlink()
+
+    def test_7z_without_a_game_or_with_two_of_one_name(self):
+        self.assert_kept(self.add_7z("notes.7z", [("readme.txt", b"hi")]), "no .gba")
+        (self.gba / "notes.7z").unlink()
+        self.assert_kept(self.add_7z("two.7z", [("v1/game.gba", ROM), ("v2/Game.GBA", OTHER_ROM)]), "same name")
 
 
 if __name__ == "__main__":

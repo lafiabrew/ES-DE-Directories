@@ -7,14 +7,35 @@ This release contains all of the ES-DE folders, so you can drop this ROMs folder
 
 ## Tools in this fork
 
-Small helpers for looking after a ROMs folder from Linux or WSL. They need `make` and Python 3.11 or newer, and nothing else.
+Small helpers that get games ready to play, tidy their names, and copy them to an Android handheld. They run on Linux or WSL, with `make` and Python 3.11 or newer.
+
+```
+make status  ->  make psp       ->  make names      ->  make compare   ->  make sync
+what's waiting   gets it ready      official names      what's missing     onto the handheld
+```
 
 | Command | What it does | Changes files? |
 |---|---|---|
 | `make` | Lists the commands | No |
-| `make status` | Shows which zipped GBA games are waiting, and what `make gba` would do | No |
-| `make gba` | Extracts each zip, checks the ROM, then **permanently deletes the zip** | **Yes** |
+| `make status` | Shows what's waiting in each folder, and what would happen to it | No |
+| `make gba`, `gbc`, `ps2`, `psp`, `psx` or `wiiu` | Gets that folder's games ready, then removes what they came in | **Yes** |
+| `make names` | Shows each game's official name, going by its contents | No |
+| `make rename` | Renames the games whose official name is certain, after writing an undo script | **Yes** |
+| `make bios` | Checks the BIOS files your games need | No |
+| `make compare` | Shows which ready games and BIOS files the handheld is missing | No |
+| `make sync` | Copies those to the handheld over USB, and checks every copy | Adds files to the handheld |
+| `make gaps` | Explains what the tools can't handle yet, and how to add it | No |
 | `make test` | Tests the tools in throwaway folders | No |
+
+### What each folder gets
+
+| Folder | Takes | Leaves | What happens to the original |
+|---|---|---|---|
+| `gba`, `gbc` | `.zip`, `.7z` | The game | **Deleted** |
+| `ps2` | `.zip`, `.7z` | `.iso` | **Deleted** |
+| `wiiu` | `.zip`, `.7z` | `.wua` | **Deleted** |
+| `psx` | `.zip` or `.7z` with a `.cue` and its `.bin` files | `.chd` | **Deleted** |
+| `psp` | `.zip`, `.7z`, `.iso` | `.chd` | Archives are **deleted**. Your own `.iso` files move to `ROMs originals`, next to your ROMs folder |
 
 ### Set it up
 
@@ -30,11 +51,41 @@ cp .gitignore .git/info/exclude
 
 **Don't keep games in a clone of this repo.** There, `git sparse-checkout` deletes everything under `ROMs/`, games included.
 
+**Some commands need one more program:**
+
+| For | Install |
+|---|---|
+| `.7z` files, `make psp`, `make psx` | `sudo apt install 7zip mame-tools` |
+| `make compare`, `make sync` | `adb`. On WSL, run `winget install Google.PlatformTools` in PowerShell, because WSL can't reach USB devices |
+
+### Copy games to a handheld
+
+1. On the handheld, open Settings, About, and tap **Build number** seven times. Then turn on **USB debugging** under Developer options.
+2. Plug it in, unlock it, and tap **Allow**.
+3. Run `make compare` to see what's missing, then `make sync`.
+
+Games go to `/sdcard/ROMs/<system>`. Your whole `bios` folder goes to `/sdcard/ROMs/bios`, so point your emulators there. Nothing on the handheld is ever replaced or deleted, and you can unplug it at any time: the next `make sync` carries on.
+
+### When the tools can't do something
+
+`make status` ends with anything the tools don't know how to handle. `make gaps` turns that into instructions for you or a coding agent. Most new systems are one row in [tools/systems.py](tools/systems.py).
+
+### How names are found
+
+`make names` compares each game's contents with the No-Intro and Redump lists, which it fetches from [libretro](https://github.com/libretro/libretro-database) and keeps for 30 days. It reads every game in full, so a big library takes a few minutes.
+
+- **Only exact matches are renamed.** Hacks, translations and altered rips are listed, but never touched.
+- **It can't name** PSX `.chd` files or Wii U games.
+- **Rename before you play.** RetroArch finds a save by the game's file name, so a renamed game needs its save renamed too.
+
+[docs/notes.md](docs/notes.md) covers the rest of what we learned, such as copying from a PSP and which formats play on the handheld.
+
 ### Safety
 
 - **Bring your own games.** This repo holds no games, BIOS files or saves. Git ignores everything that isn't listed in `.gitignore`, so they can't be committed by accident.
-- **Nothing is deleted on trust.** A zip goes only after its ROM has been read back from disk and matches. Anything doubtful is kept and reported.
-- **Other files in a zip go with it.** Only the game itself is kept. `make status` names the rest beforehand, so check there for a save, a patch or a manual.
+- **Nothing is removed on trust.** An original goes only after its game has been read back from disk and matches. A `.chd` must hold the identical disc. Anything doubtful is kept and reported.
+- **Text and pictures in an archive go with it.** If there's anything else beside the game, such as a save, the archive moves to `ROMs originals` instead. `make status` tells you beforehand.
+- **On an exFAT drive, every original is kept.** Use NTFS or a Linux drive for your main library.
 - **Never run `git clean -x`, `git clean -X` or `git stash --all` in here.** They remove ignored files, and those are your games.
 
 ## Instructions

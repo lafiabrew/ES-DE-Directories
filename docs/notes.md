@@ -1,0 +1,67 @@
+# What we learned
+
+Notes from moving games off a PSP and a 3DS and tidying them for ES-DE, in December 2026. The tools were Windows 11 with WSL, and the target an Android handheld.
+
+## Reading a memory card from WSL
+
+- **WSL can't see a card that was plugged in after it started.** Windows can, so call `powershell.exe` or `robocopy.exe` from WSL.
+- **Copy with `robocopy FROM TO FILE /J`.** `/J` skips Windows' memory, so taking a checksum afterwards reads the card a second time and catches a bad read.
+- **Robocopy reports success as any number below 8.**
+- **Only read from the card.** Until the copies are checked, it holds the originals.
+
+## What's where
+
+| On the card | What it is | What to do with it |
+|---|---|---|
+| PSP: `ISO/` | PSP games | Copy to `psp/` |
+| PSP: `PSP/GAME/<game ID>/EBOOT.PBP` | PSX games, with up to five discs in one file | Copy to `psx/` as `<name>.pbp`. RetroArch plays them as they are. Homebrew lives in the same folder |
+| PSP: `PSP/SAVEDATA/` | Saves | PPSSPP uses the same folders. PSX saves need converting for RetroArch, which we haven't tried |
+| 3DS: `Nintendo 3DS/` | Installed games, locked to that console | See [3DS](#3ds) |
+
+## Recognising a rip
+
+- **PSP ISOs copied on a PSP often have extra data after the disc ends**, or miss the last empty sectors. The disc's real length is in its header: 4 bytes at 32848, counted in 2048-byte sectors. The checksum of just that part matches the official lists.
+- **A PSP `.chd` carries the checksum of its original ISO**, 20 bytes at 64, so it doesn't need unpacking.
+- **Each disc in a PSX `.pbp` names its own game** in a file called `SYSTEM.CNF`. Its contents match the first track in the official lists. Extra audio tracks are often missing.
+- **Hacks and translations have no official name.** We use `Name (v1.2) (Hack)` and `Name (Japan) (T-En v1.3)`.
+- **RetroArch names a save after the game's file.** Rename games before playing them, or rename the save too.
+
+`make names` does all of the recognising. For a PSP `.chd` it trusts the header, and for a PSX game the first track. It doesn't check the rest.
+
+## Shrinking discs
+
+| System | How | Does it play on our handheld? |
+|---|---|---|
+| PSP | `chdman createdvd -hs 2048 -c zstd` | Yes, in PPSSPP |
+| PSX | `chdman createcd` | Not tried yet |
+| PS2 | Not shrunk so far | Not tried yet. ARMSX2 lists `.chd` as supported, so try one before adding it |
+
+We measured four PSP games, and all of them converted back to identical ISOs. As `.7z` they took 3.1 GB, as `.chd` 4.0 GB, and as `.iso` 6.3 GB.
+
+```bash
+chdman extractdvd -i game.chd -o game.iso                  # turn a PSP .chd back into an ISO
+chdman extractcd -i game.chd -o game.cue -ob game.bin      # the same for PSX
+```
+
+- **Work on the Linux drive, then copy the result over.** One game took 19 seconds there and 208 on the Windows drive.
+- **`zstd` makes files 1 to 3% bigger than the default** and converts faster. PPSSPP's own guide suggests it.
+- **`chdman` never finishes on a `.cue` without tracks**, so the tools read the `.cue` first.
+- **`chdman verify` exits with success even when the disc is wrong.** Look for "Raw SHA1 verification successful" in what it prints.
+- **7-Zip doesn't mention extra data after the end of a `.7z`**, so the tools compare its size with the real one.
+
+## Copying to an Android handheld
+
+- **WSL can't reach USB devices**, so the tools call the Windows `adb.exe`.
+- **Send small files as one archive.** 6,333 BIOS files took 12 minutes that way, checks included.
+- **The connection drops out now and then**, so the sync tries again by itself.
+- **A laptop that goes to sleep stops the copy.** Keep it on its charger with the lid open.
+- **RetroArch from the Play Store has no all-files access.** It may not find BIOS files outside its own folder, `Android/media/com.retroarch/RetroArch/system`.
+- **DuckStation has its own BIOS folder too**: `Android/data/com.github.stenzek.duckstation/files/bios`.
+
+## 3DS
+
+**Installed games can't be used on a PC as they are.** They're locked to the console they were installed on.
+
+## ES-DE on Android
+
+- **PSP games open in RetroArch by default.** To use the PPSSPP app instead, choose it under Other settings, Alternative emulators.

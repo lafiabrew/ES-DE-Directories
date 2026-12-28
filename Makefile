@@ -1,16 +1,39 @@
-# Extracts zipped ROMs. Type `make` to see the commands.
-# To add a system, list it in SYSTEMS in tools/roms.py and add a target here.
+# Tools for looking after a ROMs folder. Type `make` to see the commands.
+# To add a system, add a row to tools/systems.py. `make gaps` tells you what it needs.
 
-.PHONY: help status gba test
+SYSTEMS := $(shell python3 -B tools/systems.py)
+MAKEFLAGS += --keep-going --no-print-directory
+
+.PHONY: help status gaps names rename bios compare sync test $(SYSTEMS)
 
 help: ## List these commands
-	@awk -F ':.*## ' '/^[a-z]+:.*## / { printf "  make %-8s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+	@awk -F ':.*## ' '/^[a-z0-9]+:.*## / { printf "  make %-8s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+	@echo "  make <folder>: get that folder's games ready to play, then remove what they came in."
+	@echo "                 Folders: $(SYSTEMS)"
 
-status: ## Show what's waiting and what would happen. Changes nothing
-	@python3 tools/roms.py status
+status: ## Show what's waiting in every folder and what would happen. Changes nothing
+	@python3 -B tools/roms.py status
 
-gba: ## Extract the GBA zips, check each ROM, then permanently delete the zips
-	@python3 tools/roms.py extract gba
+gaps: ## Print what an agent needs to know to add what's missing
+	@python3 -B tools/gaps.py
 
-test: ## Test the tool in throwaway folders
+$(SYSTEMS):
+	@python3 -B tools/roms.py ready $@
+
+names: ## Show each game's official name, going by its contents. Changes nothing
+	@python3 -B tools/names.py show
+
+rename: ## Rename the games whose official name is certain. Writes an undo script first
+	@python3 -B tools/names.py rename
+
+bios: ## Check the BIOS files your games need. Changes nothing
+	@python3 -B tools/bios.py
+
+compare: ## Show which ready games the handheld is missing. Changes nothing
+	@python3 -B tools/sync.py compare
+
+sync: ## Copy those games and their BIOS files to the handheld over USB
+	@python3 -B tools/sync.py sync
+
+test: ## Test the tools in throwaway folders
 	@python3 -B -m unittest discover -s tools
