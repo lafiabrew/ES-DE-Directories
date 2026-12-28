@@ -18,21 +18,23 @@ Small helpers for looking after a ROMs folder from Linux or WSL. They need `make
 
 ### Set it up
 
-**Starting fresh:** clone this repo and put your games in the folders under `ROMs/`.
-
-**Adding the tools to a ROMs folder you already have:** run this inside it.
+You need a ROMs folder: one that ES-DE made, or a copy of this repo's `ROMs` folder. Then run this **inside your ROMs folder**, all at once:
 
 ```bash
-git init -b main
-git remote add origin git@github.com:lafiabrew/ES-DE-Directories.git
-git sparse-checkout set tools .github   # leaves out the empty ROMs/ folders, since you have your own
-git fetch origin && git checkout main
+git init -b main &&
+git remote add origin git@github.com:lafiabrew/ES-DE-Directories.git &&
+git sparse-checkout set tools docs .github &&
+git fetch origin && git checkout main &&
+cp .gitignore .git/info/exclude
 ```
+
+**Don't keep games in a clone of this repo.** There, `git sparse-checkout` deletes everything under `ROMs/`, games included.
 
 ### Safety
 
 - **Bring your own games.** This repo holds no games, BIOS files or saves. Git ignores everything that isn't listed in `.gitignore`, so they can't be committed by accident.
 - **Nothing is deleted on trust.** A zip goes only after its ROM has been read back from disk and matches. Anything doubtful is kept and reported.
+- **Other files in a zip go with it.** Only the game itself is kept. `make status` names the rest beforehand, so check there for a save, a patch or a manual.
 - **Never run `git clean -x`, `git clean -X` or `git stash --all` in here.** They remove ignored files, and those are your games.
 
 ## Instructions

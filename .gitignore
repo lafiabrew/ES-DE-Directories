@@ -7,7 +7,7 @@
 !/tools/
 !/tools/*.py
 !/docs/
-!/docs/*.md
+!/docs/notes.md
 !/.github/
 !/.github/wgm-hive.yml
 
