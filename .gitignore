@@ -1,0 +1,18 @@
+# Everything is ignored unless it's listed here, so games, BIOS files and saves can't be committed by accident.
+*
+
+!/.gitignore
+!/README.md
+!/Makefile
+!/tools/
+!/tools/*.py
+!/docs/
+!/docs/*.md
+!/.github/
+!/.github/wgm-hive.yml
+
+# The empty folders that the original repo is about.
+!/ROMs/
+!/ROMs/*/
+!/ROMs/*/systeminfo.txt
+!/ROMs/**/systems.txt
