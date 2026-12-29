@@ -142,8 +142,8 @@ class DiscsTest(unittest.TestCase):
         self.assertEqual(self.originals(), {"psp/x.zip": before})
 
     def test_a_ps2_disc_with_two_layers_is_kept_whole(self):
-        """Its header only counts the first layer, but what comes after that isn't extra data."""
-        disc, ps2 = iso() + iso(), self.root / "ps2"
+        """Its header only counts the first layer. The second one starts with a header of its own."""
+        disc, ps2 = iso() + iso()[16 * 2048:], self.root / "ps2"
         ps2.mkdir()
         (ps2 / "own.iso").write_bytes(disc)
         self.pack(ps2 / "archived.7z", {"archived.iso": disc})
@@ -152,6 +152,10 @@ class DiscsTest(unittest.TestCase):
         for chd in ps2.iterdir():
             self.assertEqual(self.back_to_iso(chd), disc)
         self.assertEqual(self.originals(), {"ps2/own.iso": disc})
+        odd = iso() + os.urandom(4096)  # Not a second layer, but it may still matter.
+        (ps2 / "odd.iso").write_bytes(odd)
+        self.assertEqual(self.run_tool("ready", "ps2")[0], 0)
+        self.assertEqual(self.back_to_iso(ps2 / "odd.chd"), odd)
 
     def test_cds_with_and_without_music_become_chds(self):
         games = {"Music (USA)": cd("Music (USA)"), "Quiet (USA)": cd("Quiet (USA)", sound=False)}
@@ -235,6 +239,10 @@ class DiscsTest(unittest.TestCase):
         self.assert_kept(self.psp / "a.iso", "shorter than its own header says")
         (self.psp / "a.iso").write_bytes(os.urandom(90_000))
         self.assert_kept(self.psp / "a.iso", "not a disc image")
+        ps2 = self.root / "ps2"
+        ps2.mkdir()
+        (ps2 / "b.iso").write_bytes(iso() + iso(100)[16 * 2048:-50 * 2048])
+        self.assert_kept(ps2 / "b.iso", "its second layer is shorter than its own header says")
 
     def test_cds_that_cannot_be_checked_are_kept(self):
         good = cd("x")

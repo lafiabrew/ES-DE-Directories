@@ -60,6 +60,19 @@ chdman extractcd -i game.chd -o game.cue -ob game.bin      # the same for PSX
 - **RetroArch from the Play Store has no all-files access.** It may not find BIOS files outside its own folder, `Android/media/com.retroarch/RetroArch/system`.
 - **DuckStation has its own BIOS folder too**: `Android/data/com.github.stenzek.duckstation/files/bios`.
 
+## Both sticks in PSP games
+
+- **PPSSPP loads plugins from `PSP/PLUGINS`** in its memory stick folder. The four `RightAn` entries under Control mapping must be mapped. On our handheld they already were.
+- **The GTA plugin works with** Liberty City Stories (USA) v3.00 and Vice City Stories (USA).
+- **The Peace Walker plugin only does aiming in the USA v2.00 release.** It finds the camera by a jump of 0x4F steps, and that release has 0x55. So `make plugins` adds a second copy with that one byte changed.
+- **To test a plugin without the handheld**, run the desktop PPSSPP with `RemoteDebuggerOnStartup = True`. Its debugger can move the sticks, read the memory and take pictures.
+
+## Achievements
+
+- **RetroAchievements recognises a game by a fingerprint of its contents**, so its file name doesn't matter. A `.chd` has the same fingerprint as its disc.
+- **Each game only accepts some releases.** Many PSP ones want the European release. [RAHasher](https://github.com/RetroAchievements/RALibretro/releases) prints a file's fingerprint, and the game's page on their site lists the ones it accepts.
+- **RetroArch can't recognise PSX games in `.pbp` files.** Turned into `.chd`, 9 of our 10 would be, and they'd take 16% less space.
+
 ## 3DS
 
 **Installed games can't be used on a PC as they are.** They're locked to the console they were installed on.

@@ -4,7 +4,7 @@
 SYSTEMS := $(shell python3 -B tools/systems.py)
 MAKEFLAGS += --keep-going --no-print-directory
 
-.PHONY: help status gaps names rename bios compare sync test $(SYSTEMS)
+.PHONY: help status gaps names rename bios compare sync plugins test $(SYSTEMS)
 
 help: ## List these commands
 	@awk -F ':.*## ' '/^[a-z0-9]+:.*## / { printf "  make %-8s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -34,6 +34,9 @@ compare: ## Show which ready games the handheld is missing. Changes nothing
 
 sync: ## Copy those games and their BIOS files to the handheld over USB
 	@python3 -B tools/sync.py sync
+
+plugins: ## Let GTA and Metal Gear Solid on PSP use the right stick, in PPSSPP on the handheld
+	@python3 -B tools/plugins.py
 
 test: ## Test the tools in throwaway folders
 	@python3 -B -m unittest discover -s tools

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from archives import DAMAGED, matches
 from files import CHUNK, Gap, Keep, place, read, sha1
-from isos import disc_data, disc_length
+from isos import disc_data, disc_length, second_layer
 
 WORK = Path("/var/tmp/rom-tools")  # On the Linux drive: chdman is ten times slower on the Windows drive.
 CD_SECTOR = 2352
@@ -175,6 +175,8 @@ def length_of(iso, system):
     with open(iso, "rb") as file:
         try:
             length = disc_length(file, size)
+            if not system.trim:
+                length += second_layer(file, length, size)
         except ValueError as error:
             raise Keep(str(error)) from None
     return length if system.trim else max(length, size)

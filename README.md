@@ -24,6 +24,7 @@ what's waiting   gets it ready      official names      what's missing     onto 
 | `make bios` | Checks the BIOS files your games need | No |
 | `make compare` | Shows which ready games and BIOS files the handheld is missing | No |
 | `make sync` | Copies those to the handheld over USB, and checks every copy | Adds files to the handheld |
+| `make plugins` | Lets some PSP games use the right stick, in PPSSPP on the handheld | Adds files to the handheld |
 | `make gaps` | Explains what the tools can't handle yet, and how to add it | No |
 | `make test` | Tests the tools in throwaway folders | No |
 
@@ -32,10 +33,9 @@ what's waiting   gets it ready      official names      what's missing     onto 
 | Folder | Takes | Leaves | What happens to the original |
 |---|---|---|---|
 | `gba`, `gbc` | `.zip`, `.7z` | The game | **Deleted** |
-| `ps2` | `.zip`, `.7z` | `.iso` | **Deleted** |
 | `wiiu` | `.zip`, `.7z` | `.wua` | **Deleted** |
 | `psx` | `.zip` or `.7z` with a `.cue` and its `.bin` files | `.chd` | **Deleted** |
-| `psp` | `.zip`, `.7z`, `.iso` | `.chd` | Archives are **deleted**. Your own `.iso` files move to `ROMs originals`, next to your ROMs folder |
+| `ps2`, `psp` | `.zip`, `.7z`, `.iso` | `.chd` | Archives are **deleted**. Your own `.iso` files move to `ROMs originals`, next to your ROMs folder |
 
 ### Set it up
 
@@ -55,8 +55,8 @@ cp .gitignore .git/info/exclude
 
 | For | Install |
 |---|---|
-| `.7z` files, `make psp`, `make psx` | `sudo apt install 7zip mame-tools` |
-| `make compare`, `make sync` | `adb`. On WSL, run `winget install Google.PlatformTools` in PowerShell, because WSL can't reach USB devices |
+| `.7z` files, `make ps2`, `make psp`, `make psx` | `sudo apt install 7zip mame-tools` |
+| `make compare`, `make sync`, `make plugins` | `adb`. On WSL, run `winget install Google.PlatformTools` in PowerShell, because WSL can't reach USB devices |
 
 ### Copy games to a handheld
 
@@ -65,6 +65,17 @@ cp .gitignore .git/info/exclude
 3. Run `make compare` to see what's missing, then `make sync`.
 
 Games go to `/sdcard/ROMs/<system>`. Your whole `bios` folder goes to `/sdcard/ROMs/bios`, so point your emulators there. Nothing on the handheld is ever replaced or deleted, and you can unplug it at any time: the next `make sync` carries on.
+
+### Use both sticks in PSP games
+
+`make plugins` adds plugins to PPSSPP on the handheld, so the right stick moves the camera. They come straight from their authors, and only the exact files we tested are used.
+
+| Game | Plugin |
+|---|---|
+| GTA: Liberty City Stories and Vice City Stories | [ppsspp-GTARemastered](https://github.com/Freakler/ppsspp-GTARemastered) |
+| Metal Gear Solid: Peace Walker | [RemasteredControls_MGS_PPSSPP](https://github.com/Kethen/RemasteredControls_MGS_PPSSPP), plus a one-byte fix for the USA v2.00 release |
+
+Both build on TheFloW's [Remastered Controls](https://github.com/TheOfficialFloW/RemasteredControls).
 
 ### When the tools can't do something
 

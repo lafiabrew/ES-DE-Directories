@@ -16,6 +16,18 @@ def disc_length(file, size):
     return length
 
 
+def second_layer(file, start, size):
+    """How long the second layer of a PS2 disc is. It has a header of its own, right where the first one ends."""
+    file.seek(start)
+    header = file.read(SECTOR)
+    if header[:6] != b"\1CD001":
+        return 0
+    length = (int.from_bytes(header[80:84], "little") - 16) * SECTOR  # Its 16 empty sectors aren't there twice.
+    if size < start + length - MISSING_OK * SECTOR:
+        raise ValueError("unfinished: its second layer is shorter than its own header says")
+    return length
+
+
 def disc_data(file, length, chunk=1024 * 1024):
     """Yield the disc: without extra data after its end, and with missing empty sectors filled in."""
     file.seek(0)
