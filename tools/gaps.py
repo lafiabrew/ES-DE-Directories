@@ -60,10 +60,10 @@ def reason(name, path, played, thorough):
         except Exception:  # Damaged, or 7-Zip is missing. `make status` says so.
             return None
         return None
-    if system and (suffix in system.games or (system.chd and suffix == discs.disc_type(system) == ".iso")):
+    if system and (suffix in system.games or (system.shrunk and suffix == ".iso" in discs.disc_types(system))):
         return None
-    if system and system.chd and suffix in (".cue", ".bin"):
-        return "loose CD files aren't handled. In a .zip or .7z they are" if discs.disc_type(system) == ".cue" else "games on a CD aren't handled here, only .iso files"
+    if system and system.shrunk and suffix in (".cue", ".bin"):
+        return "loose CD files aren't handled. In a .zip or .7z they are" if ".cue" in discs.disc_types(system) else "games on a CD aren't handled here, only .iso files"
     return None if suffix in played else f"neither ES-DE nor these tools know {suffix or 'files without a type'} here"
 
 
@@ -99,7 +99,7 @@ def show_brief(root):
     print(f"""\
 # Teach the ROM tools {len(gaps)} new thing{'' if len(gaps) == 1 else 's'}
 
-You're in a ROMs folder with tools in tools/. Read README.md, docs/notes.md and tools/systems.py first.
+You're in a ROMs folder with tools in tools/. Read AGENTS.md, docs/how-it-works.md, docs/notes.md and tools/systems.py first.
 
 Rules that must stay true:
 - Nothing is deleted before its replacement has been read back and proven. Nothing is overwritten.

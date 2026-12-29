@@ -35,6 +35,8 @@ Notes from moving games off a PSP and a 3DS and tidying them for ES-DE, in Decem
 | PSP | `chdman createdvd -hs 2048 -c zstd` | Yes, in PPSSPP |
 | PSX | `chdman createcd` | Yes, in DuckStation |
 | PS2 | `chdman createdvd -hs 16384 -c zstd` | Yes, in ARMSX2. NetherSX2 can't read this kind |
+| Saturn, Sega CD, Dreamcast | `chdman createcd` | Not tried yet |
+| GameCube, Wii | `dolphin-tool convert -f rvz -b 131072 -c zstd -l 5` | Not tried yet |
 | Xbox | Not on the PC. hakuX can do it: open the game's menu and choose Convert to XISO | Not tried yet |
 
 We measured four PSP games, and all of them converted back to identical ISOs. As `.7z` they took 3.1 GB, as `.chd` 4.0 GB, and as `.iso` 6.3 GB.
@@ -45,6 +47,7 @@ chdman extractcd -i game.chd -o game.cue -ob game.bin      # the same for PSX
 ```
 
 - **For PS2 we use what ARMSX2 makes itself.** San Andreas went from 4.5 to 3.1 GB. `lzma` saves another 3%, but takes six times as much work to read.
+- **Some PS2 games came on a CD**, such as Legend of Alon D'ar. Those have a `.cue`, and get `chdman createcd`. Not tried on the handheld yet.
 - **A PS2 disc can have two layers, and its header only counts the first.** So a PS2 disc is always kept whole. Only PSP rips have extra data to leave out.
 - **Work on the Linux drive, then copy the result over.** One game took 19 seconds there and 208 on the Windows drive.
 - **`zstd` makes files 1 to 3% bigger than the default** and converts faster. PPSSPP's own guide suggests it.
@@ -87,9 +90,17 @@ This goes for version 0.1-8974. Newer versions use other names for games with se
 - **Each game only accepts some releases.** Many PSP ones want the European release. [RAHasher](https://github.com/RetroAchievements/RALibretro/releases) prints a file's fingerprint, and the game's page on their site lists the ones it accepts.
 - **RetroArch can't recognise PSX games in `.pbp` files.** DuckStation reads them as they are. For RetroArch they'd have to be `.chd`, which also takes 16% less space.
 
+## Discs of other consoles
+
+- **To turn a Dreamcast `.chd` back into its tracks, use `chdman extractcd` with `-sb`.** Without it, chdman 0.285 stops with an error, and the `.gdi` it can write moves the gaps between tracks.
+- **`dolphin-tool` accepts files that aren't GameCube or Wii discs**, with only a warning. So check the header first.
+- **A program over USB can't read a file that an app made private.** DuckStation makes its memory cards that way. Cards you put there yourself with `chmod 666` can be read.
+
 ## Xbox
 
 - **We picked [hakuX](https://github.com/rfandango/hakuX) for Android.** It's free, needs no BIOS, and opens `.iso` and `.xiso` files, but no archives. Its GitHub page is the only official download.
+- **Its saves should be on `x1box/hdd.img`**, a virtual Xbox hard drive in `Android/data/com.jreinach.hakux/files`. It can be read over USB. We haven't tried putting one back yet.
+- **A `.xiso.iso` is an `.iso` that was already made smaller.** It needs no converting.
 - **A complete disc is almost 8 GB.** Much of that is padding and a part for DVD players, which games don't use.
 - **On a Snapdragon chip, add a Turnip graphics driver** in its settings. Without one, some games are slower or look wrong.
 

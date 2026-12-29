@@ -1,0 +1,7 @@
+{
+  "manifest_version": 3,
+  "name": "ROM queue",
+  "version": "1.0",
+  "description": "Clicks Download on the Vimm pages that `make download` opens. The check for a person is left to you.",
+  "content_scripts": [{"matches": ["https://vimm.net/vault/*"], "js": ["click.js"]}]
+}

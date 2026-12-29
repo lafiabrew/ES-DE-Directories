@@ -46,8 +46,8 @@ class GapsTest(unittest.TestCase):
     def test_other_gaps_are_named_with_their_reason(self):
         (self.root / "snes/a.rar").write_bytes(b"x")
         (self.root / "psx/a.cue").write_bytes(b"x")
-        (self.root / "ps2").mkdir()
-        (self.root / "ps2/a.cue").write_bytes(b"x")
+        (self.root / "psp").mkdir()
+        (self.root / "psp/a.cue").write_bytes(b"x")
         (self.root / "gba/a.xyz").write_bytes(b"x")
         self.add_zip("gba/b.zip", {"b.sfc": "x"})
         short = self.output(gaps.show_short)

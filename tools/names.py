@@ -10,9 +10,9 @@ import collections
 import hashlib
 import http.client
 import itertools
+import json
 import os
 import re
-import shlex
 import struct
 import sys
 import time
@@ -27,6 +27,7 @@ from roms import count
 from systems import ROOT, SYSTEMS
 
 SOURCE = "https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/"
+HISTORY = ".renames.jsonl"  # In the ROMs folder.
 CACHE = Path.home() / ".cache" / "rom-names"
 BLOCK = 16 * 2352  # A .pbp stores a PSX disc as compressed runs of 16 raw sectors.
 
@@ -148,6 +149,8 @@ def read_dvd_chd(path, official):
     # The header says where to find a map and metadata. In a half-copied file, those are missing.
     if path.stat().st_size <= max(struct.unpack(">QQ", header[40:56])):
         raise Problem("unfinished: it's shorter than its own header says")
+    if int.from_bytes(header[60:64], "big") == 2448:
+        return None, []  # A CD. Its only checksum is for all its tracks together, which isn't in the lists.
     return official.by_sha1.get(header[64:84].hex()), []  # The checksum of the original ISO.
 
 
@@ -276,9 +279,11 @@ def read_game(system, path, official):
 
 
 def companions(path, files):
-    """The files that go by a game's name, such as its saves. They would lose their game if only that was renamed."""
+    """The files that rely on a game's name, such as its saves or a playlist. They'd lose it if only the game was renamed."""
     start = f"{path.stem}.".casefold()
-    return [other.name for other in files if other.name.casefold().startswith(start) and other != path]
+    return [other.name for other in files if other != path and (
+        other.name.casefold().startswith(start)
+        or other.suffix.lower() == ".m3u" and path.name in other.read_text(encoding="utf-8", errors="surrogateescape").splitlines())]
 
 
 def check_folder(system):
@@ -334,30 +339,16 @@ def report(games, results, files):
     return renames
 
 
-def write_undo(renames):
-    """Written in full before the first rename. It skips any game that wasn't renamed."""
-    path = ROOT / time.strftime("undo-renames-%Y-%m-%d-%H%M%S.sh")
-    # The last rename is undone first, because it may have used a name that an earlier one gave up.
-    lines = [f"back {shlex.quote(f'{old.parent.name}/{new}')} {shlex.quote(f'{old.parent.name}/{old.name}')}\n" for old, new, _ in reversed(renames)]
-    path.write_text(f"""\
-#!/usr/bin/env bash
-# Puts back the names from before `make rename`. Run it with: bash {path.name}
-# It never replaces a file.
-cd "$(dirname "$0")" || exit 1
+def record(games, root=None, when=None):
+    """Add a run to the history that `make undo` reads, as (folder, old name, new name) for each game.
 
-back() {{
-  if [ ! -e "$1" ]; then
-    echo "Not there:      $1"
-  # Where only the capitals change, Windows sees both names as the same file.
-  elif [ -e "$2" ] && {{ [ "${{1,,}}" != "${{2,,}}" ] || [ ! "$1" -ef "$2" ]; }}; then
-    echo "Name is taken:  $2"
-  else
-    python3 -c 'import os, sys; os.rename(*sys.argv[1:])' "$1" "$2" && echo "Put back:       $2"
-  fi
-}}
-
-""" + "".join(lines), encoding="utf-8", errors="surrogateescape")
-    return path
+    It's written in full before the first rename. A game that then isn't renamed does no harm there.
+    """
+    run = {"when": when or time.strftime("%Y-%m-%d %H:%M:%S"), "games": games}
+    with open((root or ROOT) / HISTORY, "a", encoding="utf-8") as file:
+        file.write(f"\n{json.dumps(run)}\n")  # On a line of its own, even if an earlier one was cut off.
+        file.flush()
+        os.fsync(file.fileno())
 
 
 def main(args=None):
@@ -372,7 +363,8 @@ def main(args=None):
     if command == "show" or not renames:
         print(f"`make rename` would rename {count(len(renames), 'game')}.")
         return 0
-    undo, problems = write_undo(renames), 0
+    record([(path.parent.name, path.name, new) for path, new, _ in renames])
+    problems = 0
     for path, new, seen in renames:
         try:
             if version(path) != seen:
@@ -381,7 +373,7 @@ def main(args=None):
         except (OSError, Problem) as error:
             problems += 1
             print(f"PROBLEM: {path.name} was not renamed: {explain(error)}")
-    print(f"Renamed {count(len(renames) - problems, 'game')}. To put the old names back: bash {undo.name}")
+    print(f"Renamed {count(len(renames) - problems, 'game')}. To put old names back: make undo")
     return 1 if problems else 0
 
 

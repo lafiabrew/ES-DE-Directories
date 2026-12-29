@@ -3,11 +3,17 @@
 
 !/.gitignore
 !/README.md
+!/AGENTS.md
 !/Makefile
 !/tools/
 !/tools/*.py
+!/tools/browser/
+!/tools/browser/manifest.json
+!/tools/browser/click.js
 !/docs/
 !/docs/notes.md
+!/docs/guide.md
+!/docs/how-it-works.md
 !/.github/
 !/.github/wgm-hive.yml
 

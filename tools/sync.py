@@ -149,7 +149,7 @@ def ready_games(name, root):
     folder = root / name
     if not folder.is_dir():
         return []
-    return sorted(path for path in folder.iterdir() if path.is_file() and path.name.lower().endswith(SYSTEMS[name].games))
+    return sorted(path for path in folder.iterdir() if path.is_file() and path.name.lower().endswith((*SYSTEMS[name].games, ".m3u")))
 
 
 def other_name(handheld, source, folder, spare):

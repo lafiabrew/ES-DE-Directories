@@ -7,7 +7,6 @@ import argparse
 import collections
 import contextlib
 import errno
-import shutil
 import sys
 import zipfile
 import zlib
@@ -20,7 +19,7 @@ from files import Keep, originals, place, read, set_aside, version
 from systems import ROOT, SYSTEMS
 
 # What each system can need, and the Ubuntu package it comes in.
-PACKAGES = {"7z": "7zip", "chdman": "mame-tools"}
+PACKAGES = {"7z": "7zip", "chdman": "mame-tools", "dolphin-tool": "dolphin-emu"}
 # What can go when an archive is deleted. With anything else inside, such as a save, the archive is set aside instead.
 HARMLESS = {".txt", ".nfo", ".diz", ".url", ".md", ".htm", ".html", ".jpg", ".jpeg", ".png", ".gif"}
 
@@ -37,7 +36,7 @@ def handle_archive(path, system, work, would_add):
         archive.check()
         precious = [name for name in others if Path(name).suffix.lower() not in HARMLESS]
         if shrink:
-            names = [entry.name.rsplit(".", 1)[0] + ".chd" for entry in games if entry.name.lower().endswith(discs.disc_type(system))]
+            names = [entry.name.rsplit(".", 1)[0] + system.shrunk for entry in games if entry.name.lower().endswith(discs.disc_types(system))]
             ready = all(path.with_name(name).exists() or name.casefold() in would_add for name in names)
             if work:
                 complete = discs.shrink_archive(work, archive, games, path.parent, system)
@@ -45,7 +44,7 @@ def handle_archive(path, system, work, would_add):
         else:
             ready = unpack(path, archive, games, work, would_add)
     if shrink and ready and not work:
-        return f"compare  {path.name}  (with the .chd that's already there)", others, bool(precious)
+        return f"compare  {path.name}  (with the {system.shrunk} that's already there)", others, bool(precious)
     aside = bool(precious) or not complete
     if work:
         remove(path, before, work.root if aside else None)
@@ -84,13 +83,13 @@ def handle_iso(path, system, work, would_add):
     """Shrink a loose ISO, then move the original out of the way."""
     before = version(path)
     discs.length_of(path, system)  # Notices one that is still being copied.
-    ready = path.with_suffix(".chd").exists() or path.with_suffix(".chd").name.casefold() in would_add
+    ready = path.with_suffix(system.shrunk).exists() or path.with_suffix(system.shrunk).name.casefold() in would_add
     if work:
         discs.shrink_loose(work, path, system)
         remove(path, before, work.root)
-    would_add[path.with_suffix(".chd").name.casefold()] = None
+    would_add[path.with_suffix(system.shrunk).name.casefold()] = None
     if ready and not work:
-        return f"compare  {path.name}  (with the .chd that's already there)", [], True
+        return f"compare  {path.name}  (with the {system.shrunk} that's already there)", [], True
     return f"{'move   ' if ready else 'shrink '}  {path.name}" + ("  (already shrunk)" if ready else ""), [], True
 
 
@@ -120,7 +119,7 @@ def count(number, word):
 
 def waiting_in(folder, system):
     """The files in a folder that still need work."""
-    types = {*ARCHIVES, *([".iso"] if system.chd and discs.disc_type(system) == ".iso" else [])}
+    types = {*ARCHIVES, *([".iso"] if system.shrunk and ".iso" in discs.disc_types(system) else [])}
     return sorted(path for path in folder.iterdir() if path.suffix.lower() in types and path.is_file())
 
 
@@ -133,8 +132,9 @@ class Folder:
         self.ready = sum(path.name.lower().endswith(self.system.games) for path in self.path.iterdir())
 
     def missing_programs(self):
-        needed = {"7z": any(path.suffix.lower() == ".7z" for path in self.waiting), "chdman": self.system.chd and self.waiting}
-        return [name for name in needed if needed[name] and not shutil.which(name)]
+        needed = {"7z": any(path.suffix.lower() == ".7z" for path in self.waiting), "chdman": self.system.chd and self.waiting,
+                  "dolphin-tool": self.system.rvz and self.waiting}
+        return [name for name in needed if needed[name] and not discs.program(name)]
 
     def go(self, work=None):
         """Deal with every file, printing a line for each. Returns how many were kept."""
@@ -192,7 +192,7 @@ def show_status(root):
         print("Nothing is waiting.\n")
     if missing := sorted({program for folder in folders for program in folder.missing_programs()}):
         print(f"First install {' and '.join(missing)}: sudo apt install {' '.join(PACKAGES[program] for program in missing)}\n")
-    if any(folder.system.chd or path.suffix.lower() == ".7z" for folder in folders for path in folder.waiting):
+    if any(folder.system.shrunk or path.suffix.lower() == ".7z" for folder in folders for path in folder.waiting):
         print("Discs and .7z files are only read in full during the run. Any that turn out to be damaged are kept.\n")
     gaps.show_short(root)
     print("Ready to play:", ", ".join(f"{folder.name} {folder.ready}" for folder in folders if folder.ready) or "nothing yet")

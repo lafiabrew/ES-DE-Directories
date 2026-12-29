@@ -1,0 +1,261 @@
+"""Tests for vimm.py. None of them goes online or opens a browser."""
+
+import contextlib
+import io
+import json
+import os
+import tempfile
+import time
+import unittest
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+import discs
+import systems
+import vimm
+
+PSP, PS2 = "https://vimm.net/vault/23755", "https://vimm.net/vault/7959"
+FROM_VIMM = "[ZoneTransfer]\nZoneId=3\nReferrerUrl=https://vimm.net/\nHostUrl=https://dl2.vimm.net/\n"
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.root, self.inbox = Path(scratch.name) / "ROMs", Path(scratch.name) / "Downloads"
+        for folder in (self.root / "psp", self.root / "ps2", self.inbox):
+            folder.mkdir(parents=True)
+        self.list = self.root / vimm.LIST
+        self.opened, self.on_open, self.title = [], {}, ""
+        self.notify = mock.Mock()
+        self.ask = mock.Mock(side_effect={"23755": "PSP", "7959": "PS2"}.get)
+        for target, name, new in ((vimm, "ask_console", self.ask), (vimm, "PAUSE", 0), (vimm, "titles", lambda: self.title), (vimm, "notify", self.notify), (vimm, "open_page", self.open_page),
+                                  (vimm, "downloads_folder", lambda: self.inbox), (discs, "WORK", Path(scratch.name) / "work")):
+            patch = mock.patch.object(target, name, new)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def open_page(self, url):
+        self.opened.append(url)
+        self.on_open.get(url, lambda: None)()
+
+    def arrive(self, name, record=FROM_VIMM):
+        path = self.inbox / name
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("game.iso", name)
+        if record:
+            Path(f"{path}:Zone.Identifier").write_text(record)
+        return path
+
+    def run_tool(self, *args, typed=(), says=False):
+        output, typed = io.StringIO(), iter(typed)
+        with contextlib.redirect_stdout(output), mock.patch.object(vimm, "typed", lambda: next(typed, None)), \
+                mock.patch.object(vimm, "confirm", return_value=says) as self.confirm:
+            code = vimm.main(args, root=self.root)
+        return code, output.getvalue()
+
+
+class QueueTest(Case):
+    def test_adding_finds_links_in_any_text_and_looks_up_each_console_once(self):
+        code, output = self.run_tool("queue", f"-> {PSP} is PSP, {PS2}, etc {PSP}")
+        self.assertEqual((code, self.list.read_text()), (0, f"{PSP} psp\n{PS2} ps2\n"), output)
+        self.run_tool("queue", PS2)
+        self.assertEqual(self.list.read_text(), f"{PSP} psp\n{PS2} ps2\n")
+        self.assertEqual(self.ask.call_count, 2)
+
+    def test_links_pasted_into_the_file_work_and_the_rest_of_it_survives(self):
+        self.list.write_text(f"# mine\n{PSP}\nhttps://example.com/x\n")
+        _, output = self.run_tool("queue")
+        self.assertEqual(self.list.read_text(), f"# mine\n{PSP} psp\nhttps://example.com/x\n")
+        self.assertIn("not a Vimm page: https://example.com/x", output)
+
+    def test_a_page_without_a_console_can_be_given_a_folder(self):
+        _, output = self.run_tool("queue", "https://vimm.net/vault/12000")
+        self.assertIn("names no console", output)
+        self.list.write_text("https://vimm.net/vault/12000 psp\n")
+        _, output = self.run_tool("queue")
+        self.assertIn("Next: make download", output)
+
+    def test_every_folder_name_is_one_es_de_uses(self):
+        known = {path.parent.name for path in systems.ROOT.glob("ROMs/*/systeminfo.txt")} | {path.parent.name for path in systems.ROOT.glob("*/systeminfo.txt")}
+        if not known:
+            self.skipTest("the ES-DE folders aren't here")
+        self.assertEqual({*vimm.FOLDERS.values()} - known, set())
+
+
+class DownloadTest(Case):
+    def test_each_download_goes_to_its_console_and_is_not_asked_for_again(self):
+        self.list.write_text(f"{PSP}\n{PS2}\n")
+        self.on_open = {PSP: lambda: self.arrive("A.zip"), PS2: lambda: self.arrive("B.zip")}
+        code, output = self.run_tool("download")
+        self.assertEqual(code, 0, output)
+        self.assertTrue((self.root / "psp" / "A.zip").exists() and (self.root / "ps2" / "B.zip").exists())
+        self.assertFalse((self.inbox / "A.zip").exists())
+        self.assertIn("make ps2 psp", output)
+        self.assertIn("Added 0", self.run_tool("queue", PSP)[1])
+        self.run_tool("download")
+        self.assertEqual(self.opened, [PSP, PS2])
+
+    def test_links_pasted_during_a_run_are_downloaded_too(self):
+        self.list.write_text(PSP)
+
+        def paste():
+            self.list.write_text(f"{self.list.read_text()}{PS2}\n")
+            self.arrive("A.zip")
+
+        self.on_open = {PSP: paste, PS2: lambda: self.arrive("B.zip")}
+        code, output = self.run_tool("download")
+        self.assertEqual((code, self.opened), (0, [PSP, PS2]), output)
+
+    def test_a_page_that_cannot_be_used_is_mentioned_once(self):
+        self.list.write_text(f"https://vimm.net/vault/12000\n{PSP}\n{PS2}\n")
+        self.on_open = {PSP: lambda: self.arrive("A.zip"), PS2: lambda: self.arrive("B.zip")}
+        _, output = self.run_tool("download")
+        self.assertEqual(output.count("names no console"), 1, output)
+        self.assertEqual(self.opened, [PSP, PS2])
+
+    def test_other_downloads_are_left_alone(self):
+        self.list.write_text(PSP)
+        old = self.arrive("old.zip")
+        other_page = FROM_VIMM.replace("https://vimm.net/\n", f"{PS2}\n")
+        self.on_open[PSP] = lambda: (self.arrive("work.zip", "HostUrl=https://notvimm.net/work.zip\n"), self.arrive("other.zip", other_page),
+                                     self.arrive("unknown.zip", None))
+        old_time = time.time() - 1000
+        os.utime(old, (old_time, old_time))
+        code, output = self.run_tool("download", typed=[None] * (vimm.PATIENCE + 5) + ["s"])
+        self.assertEqual(code, 1, output)
+        self.assertEqual(self.confirm.call_count, 1)  # Only about the one that Windows says nothing about.
+        self.assertEqual(sorted(path.name for path in self.inbox.glob("*.zip")), ["old.zip", "other.zip", "unknown.zip", "work.zip"])
+        self.assertIn(PSP, self.list.read_text())
+
+    def test_the_browser_may_note_the_origin_a_moment_later(self):
+        self.list.write_text(PSP)
+        self.on_open[PSP] = lambda: self.arrive("A.zip")
+        with mock.patch.object(vimm, "came_from", side_effect=[(None, None), (None, None), ("vimm", None)]):
+            code, output = self.run_tool("download")
+        self.assertEqual((code, self.confirm.call_count), (0, 0), output)
+        self.assertNotIn("left alone", output)
+
+    def test_a_page_that_leads_nowhere_does_not_hold_up_the_rest(self):
+        for title in ("No Download button here", "Download clicked"):
+            self.list.write_text(f"{PSP}\n{PS2}\n")
+            self.title, self.on_open = title, {PS2: lambda: self.arrive("B.zip")}
+            with mock.patch.object(vimm, "STALLED", 0):
+                code, output = self.run_tool("download")
+            self.assertEqual(code, 1, output)
+            self.assertIn(PSP + " psp", self.list.read_text())
+            (self.root / "ps2" / "B.zip").unlink()
+
+    def test_a_restart_does_not_download_the_same_game_twice(self):
+        self.list.write_text(f"{PSP} psp opened 2026-12-28T18:00:00\n")
+        going = self.inbox / "Unconfirmed 1.crdownload"
+        going.write_text("half")
+
+        def finish():
+            if going.exists():
+                going.unlink()
+                self.arrive("A.zip")
+
+        with mock.patch.object(vimm.time, "sleep", lambda _: finish()):
+            code, output = self.run_tool("download")
+        self.assertEqual((code, self.opened), (0, []), output)
+        self.assertTrue((self.root / "psp" / "A.zip").exists())
+
+    def test_it_stops_when_no_page_gives_a_download(self):
+        self.list.write_text("".join(f"https://vimm.net/vault/{number} psp\n" for number in range(1, 9)))
+        self.title = "No Download button here"
+        with mock.patch.object(vimm, "STALLED", 0):
+            code, output = self.run_tool("download")
+        self.assertEqual((code, len(self.opened)), (1, vimm.IN_A_ROW), output)
+
+    def test_an_unanswered_check_is_waited_for(self):
+        self.list.write_text(PSP)
+        self.title = "Are you human? Click here"
+        with mock.patch.object(vimm, "STALLED", 0):
+            _, output = self.run_tool("download", typed=[None] * 20 + ["s"])
+        self.assertNotIn("stopped", output)
+        self.assertIn("skipped", output)
+        self.assertEqual(self.notify.call_count, 1)
+
+    def test_a_page_that_is_done_is_not_downloaded_again(self):
+        self.list.write_text(f"# done 2026-12-28 {PSP} psp A.zip\n{PSP}\n")
+        self.assertIn("Nothing to download", self.run_tool("download")[1])
+
+    def test_an_unfinished_download_is_not_moved(self):
+        self.list.write_text(PSP)
+
+        def half():
+            path = self.arrive("A.zip")
+            path.write_bytes(path.read_bytes()[:-10])
+
+        self.on_open[PSP] = half
+        _, output = self.run_tool("download", typed=[None, "s"])
+        self.assertIn("isn't complete yet", output)
+        self.assertTrue((self.inbox / "A.zip").exists())
+
+    def test_a_download_that_finished_after_stopping_is_picked_up(self):
+        self.list.write_text(PSP)
+        self.on_open[PSP] = mock.Mock(side_effect=KeyboardInterrupt)
+        self.assertEqual(self.run_tool("download")[0], 130)
+        self.arrive("A.zip")
+        self.on_open = {}
+        code, output = self.run_tool("download", says=True)
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.confirm.call_count, 1)
+        self.assertTrue((self.root / "psp" / "A.zip").exists())
+
+    def test_nothing_is_replaced(self):
+        self.list.write_text(PSP)
+        (self.root / "psp" / "A.zip").write_text("mine")
+        self.on_open[PSP] = lambda: self.arrive("A.zip")
+        code, output = self.run_tool("download")
+        self.assertEqual(code, 1)
+        self.assertIn("already has a A.zip", output)
+        self.assertEqual((self.root / "psp" / "A.zip").read_text(), "mine")
+        self.assertTrue((self.inbox / "A.zip").exists())
+
+    def test_another_drive(self):
+        path = self.arrive("A.zip")
+        data = path.read_bytes()
+        link = vimm.os.link
+
+        def refuse(source, target):
+            if source == path:
+                raise OSError(vimm.errno.EXDEV, "another drive")
+            link(source, target)
+
+        with mock.patch.object(vimm.os, "link", refuse):
+            vimm.move(path, self.root / "psp")
+        self.assertEqual((self.root / "psp" / "A.zip").read_bytes(), data)
+        self.assertFalse(path.exists())
+
+    def test_a_7z_is_whole_when_its_size_matches_its_header(self):
+        path = self.inbox / "A.7z"
+        whole = b"7z\xbc\xaf\x27\x1c\0\x04" + bytes(4) + (100).to_bytes(8, "little") + (20).to_bytes(8, "little") + bytes(4 + 120)
+        for data, expected in ((whole, True), (whole[:-1], False), (whole + b"x", False), (b"", False), (b"<html>", False)):
+            path.write_bytes(data)
+            self.assertEqual(vimm.is_whole(path), expected)
+
+
+class AddOnTest(unittest.TestCase):
+    def test_pages_carry_the_mark_that_the_add_on_looks_for(self):
+        with mock.patch.object(vimm.shutil, "which", return_value=None), mock.patch.object(vimm.webbrowser, "open") as browser:
+            vimm.open_page(PSP)
+        browser.assert_called_once_with(PSP + vimm.MARK)
+        script = (Path(vimm.__file__).parent / "browser" / "click.js").read_text(encoding="utf-8")
+        self.assertIn(f'const MARK = "{vimm.MARK[1:]}"', script)
+
+    def test_pages_open_where_the_add_on_is_turned_on(self):
+        with tempfile.TemporaryDirectory() as folder:
+            profile = Path(folder)
+            self.assertFalse(vimm.has_add_on(profile))
+            (profile / "Preferences").write_text("{}")
+            for reasons, expected in (([], True), ([1], False)):
+                add_on = {"path": "C:\\ROMs\\tools\\browser", "disable_reasons": reasons}
+                (profile / "Secure Preferences").write_text(json.dumps({"extensions": {"settings": {"a": add_on}}}))
+                self.assertEqual(vimm.has_add_on(profile), expected)
+
+
+if __name__ == "__main__":
+    unittest.main()

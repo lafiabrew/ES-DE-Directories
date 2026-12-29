@@ -1,4 +1,4 @@
-"""Shrink discs to .chd files, and prove that each one still holds the identical disc."""
+"""Shrink discs to .chd or .rvz files, and prove that each one still holds the identical disc."""
 
 import fcntl
 import re
@@ -14,6 +14,14 @@ from isos import disc_data, disc_length, second_layer
 WORK = Path("/var/tmp/rom-tools")  # On the Linux drive: chdman is ten times slower on the Windows drive.
 CD_SECTOR = 2352
 IGNORED_IN_CUE = ("FLAGS", "REM", "CATALOG", "ISRC", "TITLE", "PERFORMER", "SONGWRITER")
+
+
+GC_SIZES, WII_SIZES = (1_459_978_240,), (4_699_979_776, 8_511_160_320)
+
+
+def program(name):
+    """Find a program. Ubuntu keeps Dolphin's with the games, which isn't always searched."""
+    return shutil.which(name) or shutil.which(name, path="/usr/games")
 
 
 class Busy(Exception):
@@ -44,20 +52,29 @@ class Workspace:
         self.folder.mkdir()
 
     def chdman(self, *arguments, says=""):
-        """Run chdman. Returns True if it succeeded and said what it should."""
+        return self.run("chdman", *arguments, says=says)
+
+    def dolphin(self, command, *arguments, says=""):
+        return self.run(program("dolphin-tool") or "dolphin-tool", command, "-u", self.folder / "dolphin", *arguments, says=says)
+
+    def run(self, *command, says):
+        """Run a program. Returns True if it succeeded and said what it should."""
         size = sum(path.stat().st_size for path in self.folder.rglob("*") if path.is_file())
         try:
             # It holds the lock too. If this run is killed, the next one waits until chdman has stopped.
             # It normally does over 50 MB a second, and hangs on some broken files.
-            result = subprocess.run(["chdman", *arguments], pass_fds=[self.lock.fileno()], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            result = subprocess.run(command, pass_fds=[self.lock.fileno()], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, timeout=120 + size / 1_000_000)
             return result.returncode == 0 and says.encode() in result.stdout
         except subprocess.TimeoutExpired:
             return False
 
 
-def disc_type(system):
-    return ".iso" if system.chd[0] == "createdvd" else ".cue"
+def disc_types(system):
+    """The kinds of disc a system has: .iso, .cue for CDs, or both."""
+    if system.rvz or system.chd[0] == "createdvd":
+        return (".iso", ".cue") if system.cds else (".iso",)
+    return (".cue",)
 
 
 def sort_contents(archive, system):
@@ -66,17 +83,17 @@ def sort_contents(archive, system):
         return [entry for entry in archive.entries if Path(entry.name).suffix.lower() in types]
 
     games, shrink = pick(system.games), False
-    if not games and system.chd:
-        games, shrink = pick((disc_type(system),)), True
+    if not games and system.shrunk:
+        games, shrink = pick(disc_types(system)), True
     if not games:
-        types = [*system.games, disc_type(system)] if system.chd else system.games
+        types = [*system.games, *disc_types(system)] if system.shrunk else system.games
         raise Gap(f"no {' or '.join(types)} inside")
     # Windows ignores case, so Game.gba and game.GBA would be one file.
     if len({entry.name.casefold() for entry in games}) < len(games):
         raise Keep("two games inside have the same name")
     if not all(entry.size for entry in games):
         raise Keep("a game inside is empty")
-    if shrink and disc_type(system) == ".cue":
+    if shrink and any(entry.name.lower().endswith(".cue") for entry in games):
         games += pick((".bin",))
     return games, [entry.name for entry in archive.entries if entry not in games], shrink
 
@@ -117,7 +134,9 @@ def read_cue(cue):
 
 
 def holds_disc(work, chd, disc):
-    """Prove that a .chd holds exactly this disc."""
+    """Prove that a .chd or .rvz holds exactly this disc."""
+    if chd.suffix == ".rvz":
+        return work.dolphin("verify", "-i", chd, "-a", "sha1", says=sha1(read(disc)).hex())
     if disc.suffix.lower() == ".iso":
         with open(chd, "rb") as file:
             header = file.read(84)
@@ -127,20 +146,22 @@ def holds_disc(work, chd, disc):
     back = work.folder / "back" / "disc.cue"  # In a folder of its own, so it can't replace the disc it's compared with.
     shutil.rmtree(back.parent, ignore_errors=True)
     back.parent.mkdir()
-    if not work.chdman("extractcd", "-i", chd, "-o", back, "-ob", back.with_suffix(".bin")):
+    # One file per track, because chdman can't put a Dreamcast disc back into a single one.
+    if not work.chdman("extractcd", "-i", chd, "-o", back, "-ob", back.with_name("disc (Track %t).bin"), "-sb"):
         return False
     files, tracks = read_cue(disc)
-    return tracks == read_cue(back)[1] and sha1(chunk for file in files for chunk in read(file)) == sha1(read(back.with_suffix(".bin")))
+    files_back, tracks_back = read_cue(back)
+    return tracks == tracks_back and sha1(chunk for file in files for chunk in read(file)) == sha1(chunk for file in files_back for chunk in read(file))
 
 
-def shrink(work, disc, target, command, confirm):
-    """Put a disc in place as a .chd, or prove that the one already there is the same.
+def shrink(work, disc, target, system, confirm):
+    """Put a disc in place as a .chd or .rvz, or prove that the one already there is the same.
 
     `disc` is a working copy. `confirm` compares it with the original once more, after the .chd was compared with it.
     """
     if disc.suffix.lower() == ".cue":
         read_cue(disc)  # Before chdman sees it, which hangs on a .cue without tracks.
-    chd = work.folder / "made.chd"
+    chd = work.folder / f"made{target.suffix}"
     chd.unlink(missing_ok=True)
     if target.exists():
         shutil.copyfile(target, chd)
@@ -148,11 +169,15 @@ def shrink(work, disc, target, command, confirm):
             raise Keep(f"clashes with a different {target.name}")
         confirm()
         return
-    if not work.chdman(*command, "-i", disc, "-o", chd):
-        raise Keep("chdman could not shrink it. Is the disk full?")
+    if system.rvz:
+        made = work.dolphin("convert", "-i", disc, "-o", chd, "-f", "rvz", "-b", "131072", "-c", "zstd", "-l", "5")
+    else:
+        made = work.chdman(*(("createcd",) if disc.suffix.lower() == ".cue" else system.chd), "-i", disc, "-o", chd)
+    if not made:
+        raise Keep(f"{'dolphin-tool' if system.rvz else 'chdman'} could not shrink it. Is the disk full?")
     checksum = sha1(read(chd))  # Before the proof, so that any later damage shows.
     if not holds_disc(work, chd, disc):
-        raise Keep("the new .chd did not match")
+        raise Keep(f"the new {target.suffix} did not match")
     confirm()
     place(read(chd), target, lambda copy: sha1(read(copy)) == checksum)
 
@@ -173,6 +198,14 @@ def length_of(iso, system):
     """How much of an ISO to use: everything, or just the disc if its rips can have extra data."""
     size = iso.stat().st_size
     with open(iso, "rb") as file:
+        if system.rvz:
+            header = file.read(32)
+            sizes = GC_SIZES if header[28:] == bytes.fromhex("c2339f3d") else WII_SIZES if header[24:28] == bytes.fromhex("5d1c9ea3") else ()
+            if not sizes:
+                raise Keep("not a GameCube or Wii disc")
+            if size not in sizes:
+                raise Keep("not a full-size disc. It's unfinished, or something was left out of it")
+            return size
         try:
             length = disc_length(file, size)
             if not system.trim:
@@ -214,7 +247,7 @@ def shrink_archive(work, archive, entries, folder, system):
             if not all(matches(path, unpacked[path]) for path in files) or copy != disc and sha1(read(copy)) != disc_sha1(disc, system):
                 raise Keep("the unpacked copy was damaged. Try again")
 
-        shrink(work, copy, folder / f"{disc.stem}.chd", system.chd, confirm)
+        shrink(work, copy, folder / f"{disc.stem}{system.shrunk}", system, confirm)
     return complete
 
 
@@ -227,4 +260,4 @@ def shrink_loose(work, iso, system):
         if disc_sha1(iso, system) != sha1(read(disc)):
             raise Keep("it changed during the run, or reading it twice gave two different results")
 
-    shrink(work, disc, iso.with_suffix(".chd"), system.chd, confirm)
+    shrink(work, disc, iso.with_suffix(system.shrunk), system, confirm)

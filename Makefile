@@ -4,12 +4,30 @@
 SYSTEMS := $(shell python3 -B tools/systems.py)
 MAKEFLAGS += --keep-going --no-print-directory
 
-.PHONY: help status gaps names rename bios compare sync plugins test $(SYSTEMS)
+export URLS DOWNLOADS
+TO ?=
+
+.PHONY: help queue download status gaps names rename undo bios compare sync saves backup health playlists doubles auto progress stop plugins test $(SYSTEMS)
 
 help: ## List these commands
-	@awk -F ':.*## ' '/^[a-z0-9]+:.*## / { printf "  make %-8s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+	@awk -F ':.*## ' '/^[a-z0-9]+:.*## / { printf "  make %-10s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
 	@echo "  make <folder>: get that folder's games ready to play, then remove what they came in."
 	@echo "                 Folders: $(SYSTEMS)"
+
+queue: ## List the Vimm pages to download. To add some: make queue URLS="..."
+	@python3 -B tools/vimm.py queue
+
+download: ## Open those pages one by one, and put each download in its console's folder
+	@python3 -B tools/vimm.py download
+
+auto: ## Do it all in the background: download the list, get games ready, copy them over
+	@python3 -B tools/auto.py start
+
+progress: ## Show how far that is, how fast, and whether it needs you
+	@python3 -B tools/auto.py progress
+
+stop: ## Stop it. make auto carries on later
+	@python3 -B tools/auto.py stop
 
 status: ## Show what's waiting in every folder and what would happen. Changes nothing
 	@python3 -B tools/roms.py status
@@ -23,8 +41,11 @@ $(SYSTEMS):
 names: ## Show each game's official name, going by its contents. Changes nothing
 	@python3 -B tools/names.py show
 
-rename: ## Rename the games whose official name is certain. Writes an undo script first
+rename: ## Rename the games whose official name is certain. make undo puts old names back
 	@python3 -B tools/names.py rename
+
+undo: ## List past renames, and ask which to put back. For some games: make undo GAME="mother 3"
+	@python3 -B tools/undo.py --game "$$GAME" --script "$$SCRIPT"
 
 bios: ## Check the BIOS files your games need. Changes nothing
 	@python3 -B tools/bios.py
@@ -34,6 +55,21 @@ compare: ## Show which ready games the handheld is missing. Changes nothing
 
 sync: ## Copy those games and their BIOS files to the handheld over USB
 	@python3 -B tools/sync.py sync
+
+saves: ## Back up the saves on the handheld to a dated folder next to this one
+	@python3 -B tools/saves.py
+
+backup: ## Copy games, BIOS files and saves to a second drive. The first time: make backup TO=/mnt/d
+	@python3 -B tools/library.py backup "$(TO)"
+
+health: ## Read every game in full, and report any that went bad since the last check
+	@python3 -B tools/library.py health
+
+playlists: ## Write an .m3u for each game with several discs, for swapping them
+	@python3 -B tools/sets.py playlists
+
+doubles: ## List games that are here in several versions, and ask which to keep
+	@python3 -B tools/sets.py doubles
 
 plugins: ## Let GTA and Metal Gear Solid on PSP use the right stick, in PPSSPP on the handheld
 	@python3 -B tools/plugins.py

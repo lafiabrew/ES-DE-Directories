@@ -18,6 +18,7 @@ from pathlib import Path
 from unittest import mock
 
 import names
+import undo
 from systems import SYSTEMS
 
 CATS, DOGS = os.urandom(5000), os.urandom(5000)
@@ -116,9 +117,12 @@ class NamesTest(unittest.TestCase):
         return code, os.fsdecode(output.buffer.getvalue())
 
     def undo(self):
-        """Run the undo script, from some other folder."""
-        script = next(self.root.glob("undo-renames-*.sh"))
-        return os.fsdecode(subprocess.run(["bash", script], cwd="/", check=True, capture_output=True).stdout)
+        """Undo the last run."""
+        output = io.TextIOWrapper(io.BytesIO(), encoding="utf-8", write_through=True)
+        with contextlib.redirect_stdout(output), mock.patch("builtins.input", return_value="1"), \
+                mock.patch.object(undo.sys, "stdin", mock.Mock(isatty=lambda: True)):
+            undo.main([], root=self.root)
+        return os.fsdecode(output.buffer.getvalue())
 
     def files(self):
         return {str(path.relative_to(self.root)): path.read_bytes() for path in self.root.glob("*/*")
@@ -364,13 +368,13 @@ class NamesTest(unittest.TestCase):
     def test_a_game_that_changes_mid_run_is_left_alone(self):
         self.list_game("gba", "Cats & Dogs (USA)", CATS)
         self.add("gba/one.gba", CATS)
-        real_write_undo = names.write_undo
+        real_record = names.record
 
         def another_program_saves_over_it(renames):
             self.add("gba/one.gba", DOGS)
-            return real_write_undo(renames)
+            return real_record(renames)
 
-        with mock.patch.object(names, "write_undo", another_program_saves_over_it):
+        with mock.patch.object(names, "record", another_program_saves_over_it):
             code, output = self.run_tool("rename")
         self.assertEqual(code, 1)
         self.assertIn("changed", output)
@@ -379,13 +383,13 @@ class NamesTest(unittest.TestCase):
     def test_a_file_that_appears_mid_run_is_not_replaced(self):
         self.list_game("gba", "Cats & Dogs (USA)", CATS)
         self.add("gba/one.gba", CATS)
-        real_write_undo = names.write_undo
+        real_record = names.record
 
         def another_program_takes_the_name(renames):
             self.add("gba/Cats & Dogs (USA).gba", DOGS)
-            return real_write_undo(renames)
+            return real_record(renames)
 
-        with mock.patch.object(names, "write_undo", another_program_takes_the_name):
+        with mock.patch.object(names, "record", another_program_takes_the_name):
             code, output = self.run_tool("rename")
         self.assertEqual(code, 1)
         self.assertIn("already taken", output)
@@ -394,13 +398,13 @@ class NamesTest(unittest.TestCase):
     def test_a_name_taken_mid_run_in_other_capitals_is_taken_too(self):
         self.list_game("gba", "Cats & Dogs (USA)", CATS)
         self.add("gba/one.gba", CATS)
-        real_write_undo = names.write_undo
+        real_record = names.record
 
         def another_program_takes_the_name(renames):
             self.add("gba/CATS & dogs (usa).gba", DOGS)  # Windows would treat this as the same name.
-            return real_write_undo(renames)
+            return real_record(renames)
 
-        with mock.patch.object(names, "write_undo", another_program_takes_the_name):
+        with mock.patch.object(names, "record", another_program_takes_the_name):
             code, output = self.run_tool("rename")
         self.assertEqual(code, 1, output)
         self.assertIn("already taken", output)
@@ -460,12 +464,11 @@ class NamesTest(unittest.TestCase):
         self.add("gba/BIRDS (usa).gba", DOGS)
         before = self.files()
         self.assert_renamed({"gba/cat's $HOME.gba": "gba/Cats & Dogs (USA).gba", "gba/BIRDS (usa).gba": "gba/Birds (USA).gba"})
-        undo = next(self.root.glob("undo-renames-*.sh"))
-        subprocess.run(["bash", undo], cwd="/", check=True, capture_output=True)
+        self.undo()
         self.assertEqual(self.files(), before)
         self.run_tool("rename")
         self.add("gba/cat's $HOME.gba", b"a newer file")
-        subprocess.run(["bash", undo], cwd="/", capture_output=True)
+        self.undo()
         self.assertEqual(self.files()["gba/cat's $HOME.gba"], b"a newer file")
         self.assertEqual(self.files()["gba/Cats & Dogs (USA).gba"], CATS)
 
@@ -484,7 +487,7 @@ class NamesTest(unittest.TestCase):
         self.add("gba/BIRDS (usa).gba", DOGS)
         self.assert_renamed({"gba/BIRDS (usa).gba": "gba/Birds (USA).gba"})
         self.add("gba/BIRDS (usa).gba", CATS)  # These are two files, unless the drive ignores capitals.
-        self.assertIn("Name is taken", self.undo())
+        self.assertIn("is taken", self.undo())
         self.assertEqual(self.files(), {"gba/BIRDS (usa).gba": CATS, "gba/Birds (USA).gba": DOGS})
 
     def test_it_runs_as_a_script_in_its_own_folder(self):
@@ -497,9 +500,8 @@ class NamesTest(unittest.TestCase):
                              env={**os.environ, "HOME": str(self.root)}, capture_output=True, text=True)
         self.assertEqual((run.returncode, run.stderr), (0, ""), run.stdout)
         self.assertEqual(self.files(), {"gba/Cats & Dogs (USA).gba": CATS})
-        script = run.stdout.split("bash ")[1].strip()  # The command it gives must work from here.
-        self.assertRegex(script, r"^undo-renames-\d{4}-\d\d-\d\d-\d{6}\.sh$")
-        subprocess.run(["bash", script], cwd=self.root, check=True, capture_output=True)
+        self.assertIn("make undo", run.stdout)
+        self.undo()
         self.assertEqual(self.files(), {"gba/one.gba": CATS})
 
     # The lists

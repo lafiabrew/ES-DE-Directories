@@ -15,6 +15,13 @@ class System(NamedTuple):
     lists: tuple = ()  # Where the official names come from, in libretro-database/metadat.
     chd: tuple = ()  # For discs that get shrunk: the chdman command, checked on the real player.
     trim: bool = False  # Whether rips can have extra data after the end of the disc, which is left out.
+    cds: bool = False  # Whether some of its games came on CDs, besides the DVDs that `chd` is for.
+    rvz: bool = False  # For GameCube and Wii discs, which Dolphin's own tool shrinks.
+
+    @property
+    def shrunk(self):
+        """The file type that discs get shrunk to, if they are."""
+        return ".rvz" if self.rvz else ".chd" if self.chd else ""
 
 
 # Never add bios or an arcade folder: emulators load those zips as they are.
@@ -23,11 +30,17 @@ SYSTEMS = {
     "gbc": System((".gbc", ".gb"), ("no-intro/Nintendo - Game Boy Color.dat", "no-intro/Nintendo - Game Boy.dat")),
     # What ARMSX2 makes itself. Older emulators, such as NetherSX2, can't read this kind.
     # Never trim: the header of a disc with two layers only counts the first one.
-    "ps2": System((".chd",), ("redump/Sony - PlayStation 2.dat",), chd=("createdvd", "-hs", "16384", "-c", "zstd")),
+    "ps2": System((".chd",), ("redump/Sony - PlayStation 2.dat",), chd=("createdvd", "-hs", "16384", "-c", "zstd"), cds=True),
     "psp": System((".chd",), ("redump/Sony - PlayStation Portable.dat", "no-intro/Sony - PlayStation Portable (PSN).dat"),
                   chd=("createdvd", "-hs", "2048", "-c", "zstd"), trim=True),
     "psx": System((".chd", ".pbp"), ("redump/Sony - PlayStation.dat",), chd=("createcd",)),
     "wiiu": System((".wua",)),
+    # Not tried on the handheld yet. Every result is still compared with the original disc.
+    "gc": System((".rvz",), rvz=True),
+    "wii": System((".rvz",), rvz=True),
+    "dreamcast": System((".chd",), chd=("createcd",)),
+    "saturn": System((".chd",), chd=("createcd",)),
+    "segacd": System((".chd",), chd=("createcd",)),
     "xbox": System((".iso", ".xiso"), ("redump/Microsoft - Xbox.dat",)),
 }
 

@@ -385,6 +385,51 @@ class DiscsTest(unittest.TestCase):
         self.assertEqual(code, 1, output)
         self.assertEqual(self.files(self.psp), ["a.7z", "b.chd"])
 
+    def test_other_cds_are_shrunk_too(self):
+        for name in ("saturn", "segacd", "dreamcast"):
+            with self.subTest(name):
+                (self.root / name).mkdir()
+                files = cd("Game")
+                if name == "dreamcast":  # A GD-ROM's .cue says where its second area starts.
+                    files = {f"Game (Track {n}).bin": os.urandom(400 * 2352) for n in (1, 2, 3)}
+                    files = {"Game.cue": (
+                        'REM SINGLE-DENSITY AREA\r\nFILE "Game (Track 1).bin" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n'
+                        'FILE "Game (Track 2).bin" BINARY\r\n  TRACK 02 AUDIO\r\n    INDEX 00 00:00:00\r\n    INDEX 01 00:02:00\r\n'
+                        'REM HIGH-DENSITY AREA\r\nFILE "Game (Track 3).bin" BINARY\r\n  TRACK 03 MODE1/2352\r\n    INDEX 01 00:00:00\r\n').encode(), **files}
+                self.pack(self.root / name / "Game.zip", files)
+                code, output = self.run_tool("ready", name)
+                self.assertEqual((code, self.files(self.root / name)), (0, ["Game.chd"]), output)
+                if name == "dreamcast":
+                    info = subprocess.run(["chdman", "info", "-i", self.root / name / "Game.chd"], capture_output=True, text=True).stdout
+                    self.assertIn("CHGD", info)
+
+    def test_a_ps2_folder_takes_both_dvds_and_cds(self):
+        ps2 = self.root / "ps2"
+        ps2.mkdir()
+        self.pack(ps2 / "Dvd.zip", {"Dvd.iso": iso()})
+        self.pack(ps2 / "Cd.7z", cd("Cd", sound=False))
+        code, output = self.run_tool("ready", "ps2")
+        self.assertEqual((code, self.files(ps2)), (0, ["Cd.chd", "Dvd.chd"]), output)
+        for name, kind in (("Cd", "CHT2"), ("Dvd", "DVD")):
+            self.assertIn(f"Tag='{kind}", subprocess.run(["chdman", "info", "-i", ps2 / f"{name}.chd"], capture_output=True, text=True).stdout)
+
+    @unittest.skipUnless(discs.program("dolphin-tool"), "needs dolphin-tool")
+    def test_gamecube_discs_become_rvz(self):
+        gc = self.root / "gc"
+        gc.mkdir()
+        size = 3_000_000
+        data = b"GTSE01" + bytes(22) + bytes.fromhex("c2339f3d") + b"Game" + os.urandom(size - 36)
+        with mock.patch.object(discs, "GC_SIZES", (size,)):
+            self.pack(gc / "Good.7z", {"Good.iso": data})
+            self.pack(gc / "Short.zip", {"Short.iso": data[:-2048]})
+            self.pack(gc / "Other.zip", {"Other.iso": iso()})
+            code, output = self.run_tool("ready", "gc")
+            self.assertEqual((code, self.files(gc)), (1, ["Good.rvz", "Other.zip", "Short.zip"]), output)
+            self.pack(gc / "Good.zip", {"Good.iso": data[:-1] + bytes([data[-1] ^ 1])})
+            code, output = self.run_tool("ready", "gc")
+            self.assertIn("clashes with a different Good.rvz", output)
+            self.assertTrue((gc / "Good.zip").exists())
+
 
 if __name__ == "__main__":
     unittest.main()
