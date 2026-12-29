@@ -37,7 +37,7 @@ Notes from moving games off a PSP and a 3DS and tidying them for ES-DE, in Decem
 | PS2 | `chdman createdvd -hs 16384 -c zstd` | Yes, in ARMSX2. NetherSX2 can't read this kind |
 | Saturn, Sega CD, Dreamcast | `chdman createcd` | Not tried yet |
 | GameCube, Wii | `dolphin-tool convert -f rvz -b 131072 -c zstd -l 5` | Not tried yet |
-| Xbox | Not on the PC. hakuX can do it: open the game's menu and choose Convert to XISO | Not tried yet |
+| Xbox | Not on the PC. hakuX can do it: open the game's menu and choose Convert to XISO | Not tried yet. An `.xiso.iso` that was already made smaller plays |
 
 We measured four PSP games, and all of them converted back to identical ISOs. As `.7z` they took 3.1 GB, as `.chd` 4.0 GB, and as `.iso` 6.3 GB.
 
@@ -90,7 +90,19 @@ This goes for version 0.1-8974. Newer versions use other names for games with se
 - **Each game only accepts some releases.** Many PSP ones want the European release. [RAHasher](https://github.com/RetroAchievements/RALibretro/releases) prints a file's fingerprint, and the game's page on their site lists the ones it accepts.
 - **RetroArch can't recognise PSX games in `.pbp` files.** DuckStation reads them as they are. For RetroArch they'd have to be `.chd`, which also takes 16% less space.
 - **RAHasher 1.8.5 can't read `.pbp` or `.rvz`.** It does read `.chd`, for PS2 games on CD too.
-- **The 3DS has no achievements yet** (December 2026). It has a number in their code, and [Azahar's support](https://github.com/azahar-emu/azahar/pull/1752) is an unfinished draft.
+- **The 3DS, Wii U and Xbox have no achievements yet** (December 2026). The 3DS has a number in their code, and [Azahar's support](https://github.com/azahar-emu/azahar/pull/1752) is an unfinished draft.
+
+### Hardcore or Casual
+
+Only Hardcore lets you master a game. It blocks loading save states, and [their rules](https://docs.retroachievements.org/guidelines/users/global-leaderboard-and-achievement-hunting-rules.html) also forbid saves that were made in Casual or without RetroAchievements. Breaking them can cost you your place on the leaderboards. **So set a game to Casual before you load an old save in it.**
+
+| Emulator | An exception for one game |
+|---|---|
+| PPSSPP | `PSP/SYSTEM/<game ID>_ppsspp.ini` with `[Achievements]` and `AchievementsChallengeMode = False`. Also copy `[ControlMapping]` from `controls.ini` into it, or that game gets the default buttons |
+| DuckStation | Hold the game, Game Properties, Achievements. It's saved as `gamesettings/<serial number>.ini`, under the first disc's number |
+| Dolphin | None: its switch is for all games. Also turn off Dual Core, which [isn't supported](https://docs.retroachievements.org/general/emulator-support-and-issues.html) for achievements |
+
+RetroArch only logs in when a game starts, so a wrong password shows up late.
 
 ## Discs of other consoles
 
@@ -100,16 +112,61 @@ This goes for version 0.1-8974. Newer versions use other names for games with se
 
 ## Xbox
 
-- **We picked [hakuX](https://github.com/rfandango/hakuX) for Android.** It's free, needs no BIOS, and opens `.iso` and `.xiso` files, but no archives. Its GitHub page is the only official download.
+- **We use [hakuX CE](https://github.com/jreinach-alt/hakuX) on Android**, a community version of [hakuX](https://github.com/rfandango/hakuX). It needs a boot ROM, a BIOS and a hard disk image. Halo starts, and its opening scene runs at about 30 frames per second.
+- **hakuX CE 0.5.2 crashed at the start with the usual `xbox_hdd.qcow2`.** That file is compressed, and reading it failed every time on our Snapdragon 8 Gen 2. An uncompressed copy has the same contents and works. We put it in place of `x1box/hdd.img`, before there were any saves on it:
+
+  ```bash
+  qemu-img convert -O qcow2 xbox_hdd.qcow2 xbox_hdd_plain.qcow2
+  ```
+
 - **Its saves should be on `x1box/hdd.img`**, a virtual Xbox hard drive in `Android/data/com.jreinach.hakux/files`. It can be read over USB. We haven't tried putting one back yet.
 - **A `.xiso.iso` is an `.iso` that was already made smaller.** It needs no converting.
 - **A complete disc is almost 8 GB.** Much of that is padding and a part for DVD players, which games don't use.
 - **On a Snapdragon chip, add a Turnip graphics driver** in its settings. Without one, some games are slower or look wrong.
 
+## Wii U
+
+- **We use [Fractal](https://github.com/dfdx047/Fractal) on Android.** It opens `.wua` files without keys. The Wind Waker HD runs at 30 frames per second, which is the game's limit.
+- **It can show the GamePad on a second screen.** Turn on Show GamePad screen in the menu inside the game.
+- **Check the buttons first.** Our handheld's own buttons became player 2. In the controller settings, let new gamepads become a Wii U GamePad, reset controller 1 to automatic mapping, and disable controller 2.
+- **Leave its Nintendo layout off if A is already on the right** on your handheld. It swaps A with B and X with Y.
+
 ## 3DS
 
-**Installed games can't be used on a PC as they are.** They're locked to the console they were installed on.
+- **Installed games can't be used on a PC as they are.** They're locked to the console they were installed on.
+- **We picked [Azahar RF](https://github.com/rfandango/azahar-rf) for Android.** With its landscape layout on Single Screen, a second display should show the other screen by itself. We haven't tried a game yet.
 
 ## ES-DE on Android
 
 - **PSP games open in RetroArch by default.** To use the PPSSPP app instead, choose it under Other settings, Alternative emulators.
+
+## Cocoon and Obtainium
+
+**Cocoon 3.13 doesn't know Fractal or hakuX CE.** Save these as two files, and import each one under Settings, Library & data, Platforms, Custom players. Games then start straight from Cocoon.
+
+```yaml
+# wiiu.yaml
+name: Nintendo Wii U
+players:
+  - name: Fractal
+    id: wiiu.dev.dfd.fractal
+    app: dev.dfd.fractal/.emulation.EmulationActivity
+    action: none
+    game: uri
+    files: [wua, wux, wud, iso, rpx]
+    flags: [clear-task, clear-top]
+```
+
+```yaml
+# xbox.yaml
+name: Xbox
+players:
+  - name: hakuX CE
+    id: xbox.com.jreinach.hakux
+    app: com.jreinach.hakux/com.rfandango.haku_x.LauncherActivity
+    action: none
+    game: uri
+    files: [xiso, iso]
+```
+
+**Obtainium keeps these apps up to date.** Fractal only has prereleases so far, so turn on Include prereleases. For Azahar RF, turn off Reconcile with installed app, or it keeps offering the version you already have.
