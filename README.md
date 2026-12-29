@@ -18,7 +18,7 @@ what's waiting   gets it ready      official names      what's missing     onto 
 |---|---|---|
 | `make` | Lists the commands | No |
 | `make status` | Shows what's waiting in each folder, and what would happen to it | No |
-| `make gba`, `gbc`, `ps2`, `psp`, `psx` or `wiiu` | Gets that folder's games ready, then removes what they came in | **Yes** |
+| `make gba`, `gbc`, `ps2`, `psp`, `psx`, `wiiu` or `xbox` | Gets that folder's games ready, then removes what they came in | **Yes** |
 | `make names` | Shows each game's official name, going by its contents | No |
 | `make rename` | Renames the games whose official name is certain, after writing an undo script | **Yes** |
 | `make bios` | Checks the BIOS files your games need | No |
@@ -34,6 +34,7 @@ what's waiting   gets it ready      official names      what's missing     onto 
 |---|---|---|---|
 | `gba`, `gbc` | `.zip`, `.7z` | The game | **Deleted** |
 | `wiiu` | `.zip`, `.7z` | `.wua` | **Deleted** |
+| `xbox` | `.zip`, `.7z` | `.iso`, `.xiso` | **Deleted** |
 | `psx` | `.zip` or `.7z` with a `.cue` and its `.bin` files | `.chd` | **Deleted** |
 | `ps2`, `psp` | `.zip`, `.7z`, `.iso` | `.chd` | Archives are **deleted**. Your own `.iso` files move to `ROMs originals`, next to your ROMs folder |
 
@@ -86,7 +87,7 @@ Both build on TheFloW's [Remastered Controls](https://github.com/TheOfficialFloW
 `make names` compares each game's contents with the No-Intro and Redump lists, which it fetches from [libretro](https://github.com/libretro/libretro-database) and keeps for 30 days. It reads every game in full, so a big library takes a few minutes.
 
 - **Only exact matches are renamed.** Hacks, translations and altered rips are listed, but never touched.
-- **It can't name** PSX `.chd` files or Wii U games.
+- **It can't name** PSX `.chd` files, Wii U games, or Xbox discs that were made smaller.
 - **Rename before you play.** RetroArch finds a save by the game's file name, so a renamed game needs its save renamed too.
 
 [docs/notes.md](docs/notes.md) covers the rest of what we learned, such as copying from a PSP and which formats play on the handheld.

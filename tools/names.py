@@ -107,6 +107,15 @@ def read_whole_file(path, official):
     return certain, []
 
 
+def read_xbox_iso(path, official):
+    """Only a complete disc is in the lists. Emulators also take one without the part for DVD players, which can't be recognised."""
+    with open(path, "rb") as file:
+        certain = official.by_sha1.get(hashlib.file_digest(file, "sha1").hexdigest())
+        if not certain and not any(file.seek(start + 32 * SECTOR) and file.read(20) == b"MICROSOFT*XBOX*MEDIA" for start in (0, 0x18300000)):
+            raise Problem("not an Xbox disc")
+    return certain, []
+
+
 def read_from_disc(sector, name):
     """Read the start of a file in a disc's main folder. `sector` returns one sector by its number."""
     main = sector(16)
@@ -226,6 +235,8 @@ READERS = {
     ("psp", ".chd"): read_dvd_chd,
     ("psx", ".pbp"): read_psx_pbp,
     ("psx", ".chd"): None,  # Can't be recognised. Its only checksum is for all its tracks together.
+    ("xbox", ".iso"): read_xbox_iso,
+    ("xbox", ".xiso"): read_xbox_iso,
 }
 
 

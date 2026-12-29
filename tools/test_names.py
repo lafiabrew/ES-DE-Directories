@@ -202,6 +202,15 @@ class NamesTest(unittest.TestCase):
                     renames[file] = f"{system}/{name}{kind}"
         self.assert_renamed(renames)
 
+    def test_xbox_discs_without_their_video_part_are_unknown_not_a_problem(self):
+        trimmed = bytes(32 * 2048) + b"MICROSOFT*XBOX*MEDIA" + os.urandom(3000)
+        self.add("xbox/trimmed.iso", trimmed)
+        self.add("xbox/full.iso", CATS)
+        self.list_game("xbox", "Cats (USA)", CATS)
+        self.add("xbox/something else.iso", DOGS)
+        output = self.assert_renamed({"xbox/full.iso": "xbox/Cats (USA).iso"}, says="unknown  trimmed.iso")
+        self.assertIn("problem  something else.iso: not an Xbox disc", output)
+
     def test_psx_games_in_chd_form_are_counted_not_called_unknown(self):
         self.add("psx/one.chd", CATS)
         self.add("psx/two.CHD", DOGS)

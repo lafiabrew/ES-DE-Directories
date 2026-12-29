@@ -35,6 +35,7 @@ Notes from moving games off a PSP and a 3DS and tidying them for ES-DE, in Decem
 | PSP | `chdman createdvd -hs 2048 -c zstd` | Yes, in PPSSPP |
 | PSX | `chdman createcd` | Yes, in DuckStation |
 | PS2 | `chdman createdvd -hs 16384 -c zstd` | Yes, in ARMSX2. NetherSX2 can't read this kind |
+| Xbox | Not on the PC. hakuX can do it: open the game's menu and choose Convert to XISO | Not tried yet |
 
 We measured four PSP games, and all of them converted back to identical ISOs. As `.7z` they took 3.1 GB, as `.chd` 4.0 GB, and as `.iso` 6.3 GB.
 
@@ -85,6 +86,12 @@ This goes for version 0.1-8974. Newer versions use other names for games with se
 - **RetroAchievements recognises a game by a fingerprint of its contents**, so its file name doesn't matter. A `.chd` has the same fingerprint as its disc.
 - **Each game only accepts some releases.** Many PSP ones want the European release. [RAHasher](https://github.com/RetroAchievements/RALibretro/releases) prints a file's fingerprint, and the game's page on their site lists the ones it accepts.
 - **RetroArch can't recognise PSX games in `.pbp` files.** DuckStation reads them as they are. For RetroArch they'd have to be `.chd`, which also takes 16% less space.
+
+## Xbox
+
+- **We picked [hakuX](https://github.com/rfandango/hakuX) for Android.** It's free, needs no BIOS, and opens `.iso` and `.xiso` files, but no archives. Its GitHub page is the only official download.
+- **A complete disc is almost 8 GB.** Much of that is padding and a part for DVD players, which games don't use.
+- **On a Snapdragon chip, add a Turnip graphics driver** in its settings. Without one, some games are slower or look wrong.
 
 ## 3DS
 

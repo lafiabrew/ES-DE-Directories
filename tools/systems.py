@@ -28,6 +28,7 @@ SYSTEMS = {
                   chd=("createdvd", "-hs", "2048", "-c", "zstd"), trim=True),
     "psx": System((".chd", ".pbp"), ("redump/Sony - PlayStation.dat",), chd=("createcd",)),
     "wiiu": System((".wua",)),
+    "xbox": System((".iso", ".xiso"), ("redump/Microsoft - Xbox.dat",)),
 }
 
 if __name__ == "__main__":
