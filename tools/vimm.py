@@ -13,11 +13,13 @@ import datetime
 import errno
 import fcntl
 import functools
+import html
 import json
 import os
 import re
 import select
 import shutil
+import string
 import subprocess
 import sys
 import time
@@ -35,12 +37,14 @@ from systems import ROOT, SYSTEMS
 from windows import linux_path, notify, powershell
 
 LIST = "downloads.txt"
+SECTIONS = ("number", *string.ascii_uppercase)  # How the site splits its public list of each console's games.
 PAGE = "https://vimm.net/vault/"
 LINK = re.compile(r"vimm\.net/vault/(\d+)")
 MARK = "#rom-queue"  # Tells the add-on in tools/browser that this page is from the list.
 PATIENCE = 30  # Looks before asking about a file. Browsers note where it came from a moment after it has its real name.
 REMIND = 900  # Seconds between notifications about the same check for a person.
 IN_A_ROW = 3  # Pages without a download before stopping, because then something is wrong with all of them.
+HISTORY = ".downloads.jsonl"  # One line per download, for make stats.
 STALLED = 600  # Seconds without progress before giving up on a download that was clicked.
 PAUSE = 2  # Seconds between looks at the Downloads folder, and between questions to the site.
 # Vimm's name for each console, and its folder here.
@@ -64,6 +68,7 @@ class Item(NamedTuple):
     number: str
     folder: str = ""
     opened: float = 0  # When its page was opened, so that a download can finish while this isn't running.
+    name: str = ""  # Only for people. `make titles` fills it in.
 
     @property
     def url(self):
@@ -71,7 +76,7 @@ class Item(NamedTuple):
 
     def __str__(self):
         opened = f"opened {datetime.datetime.fromtimestamp(self.opened).isoformat(timespec='seconds')}" if self.opened else ""
-        return " ".join(filter(None, (self.url, self.folder, opened)))
+        return " ".join(filter(None, (self.url, self.folder, opened, self.name and f"# {self.name}")))
 
 
 def parse(line):
@@ -81,13 +86,14 @@ def parse(line):
         return [line]
     if len(numbers) > 1:
         return [Item(number) for number in numbers]
-    words = line[LINK.search(line).end():].split()
+    rest, _, name = line[LINK.search(line).end():].partition("#")
+    words = rest.split()
     folder = next((word for word in words[:1] if re.fullmatch(r"[a-z0-9-]+", word) and word != "opened"), "")
     opened = 0
     if "opened" in words[:-1]:
         with contextlib.suppress(ValueError):
             opened = datetime.datetime.fromisoformat(words[words.index("opened") + 1]).timestamp()
-    return [Item(numbers[0], folder, opened)]
+    return [Item(numbers[0], folder, opened, name.strip())]
 
 
 class Queue:
@@ -145,6 +151,42 @@ def ask_console(number):
         page = error.read()
     found = re.search(rb'name="system" value="([^"]+)"', page)
     return found[1].decode() if found else None
+
+
+def list_address(console, section):
+    return f"{PAGE}?p=list&system={console}&section=number" if section == "number" else f"{PAGE}{console}/{section}"
+
+
+def list_page(address):
+    """One page of the site's public list of games."""
+    try:
+        with urllib.request.urlopen(address, timeout=30) as response:
+            return response.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as error:
+        if error.code != 404:
+            raise
+        return error.read().decode("utf-8", "replace")  # A letter without games, or the check for a person.
+
+
+def find_names(wanted):
+    """Yield (number, name) for pages, given as {number: folder}. Reads no more of the site's lists than it needs."""
+    left = dict(wanted)
+    for console, folder in FOLDERS.items():
+        to_read, seen = [list_address(console, section) for section in SECTIONS], set()
+        while to_read and folder in left.values():
+            address = to_read.pop(0)
+            seen.add(address)
+            time.sleep(PAUSE)
+            page = list_page(address)
+            # A page holds 200 games. The next one is a link at the bottom.
+            if (more := re.search(r'<a href="(/vault/[^"]+)">Next</a>', page)) and (more := urllib.parse.urljoin(PAGE, html.unescape(more[1]))) not in seen:
+                to_read.insert(0, more)
+            if "turnstile-form" in page:
+                raise Stuck("the site wants to check for a person first, so try again later")
+            for number, name in re.findall(r'<a\b[^>]*href\s*=\s*"?/vault/(\d+)"?[^>]*>(.*?)</a>', page, re.S):
+                if left.get(number) == folder:
+                    del left[number]
+                    yield number, " ".join(html.unescape(re.sub(r"<[^>]+>", "", name)).split())
 
 
 def has_add_on(profile):
@@ -377,12 +419,39 @@ def show(queue, root, text=""):
         asks = not item.folder
         if item := look_up(queue, root, item):
             ready += 1
-            print(f"  {item.folder:<6} {item.url}", flush=True)
+            print(f"  {item.folder:<6} {item.url}  {item.name}".rstrip(), flush=True)
         if asks:
             time.sleep(PAUSE)
     total = len(queue.waiting())
     print(f"{total} waiting, {len(queue.done())} done." + (" Next: make download" if ready else f" To add some: make queue URLS=\"...\", or paste them into {LIST}" if not total else ""))
     return 0
+
+
+def add_names(queue, root):
+    """Write each game's name after its link."""
+    wanted, names = {}, {}
+    for item in queue.waiting():
+        if not item.name:
+            asks = not item.folder
+            if found := look_up(queue, root, item):
+                wanted[item.number] = found.folder
+            if asks:
+                time.sleep(PAUSE)
+    print(f"Looking for {len(wanted)} names in the site's lists. That takes up to a minute per console.", flush=True)
+    problem = ""
+    try:
+        for number, name in find_names(wanted):
+            names[number] = name
+    except (Stuck, OSError) as error:
+        problem = f" Stopped early: {error}."
+    except KeyboardInterrupt:
+        problem = " Stopped early."
+    if names:
+        queue.save([line._replace(name=names[line.number]) if isinstance(line, Item) and not line.name and line.number in names else line
+                    for line in queue.lines()])
+    nameless = sum(not item.name for item in queue.waiting())
+    print(f"Added {len(names)} names to {LIST}. {nameless} without one.{problem}")
+    return 1 if problem else 0
 
 
 def download_one(queue, root, inbox, item, filled):
@@ -396,6 +465,8 @@ def download_one(queue, root, inbox, item, filled):
     if not path:
         print("  skipped. It stays on the list")
         return False
+    size, landed = path.stat().st_size, path.stat().st_mtime  # After a restart, it may have landed long ago.
+    seconds = max((landed if landed > item.opened else time.time()) - item.opened, 1)
     try:
         move(path, root / item.folder)
     except (Keep, OSError) as error:
@@ -404,6 +475,14 @@ def download_one(queue, root, inbox, item, filled):
     queue.change(item, f"# done {datetime.datetime.now().isoformat(timespec='seconds')} {item.url} {item.folder} {path.name}")
     filled.append(item.folder)
     print(f"  moved to {item.folder}: {path.name}")
+    print(f"  speed    {size / seconds / 1e6:.1f} MB/s on average", flush=True)
+    note = {"page": item.number, "folder": item.folder, "file": path.name, "opened": int(item.opened),
+            "seconds": round(seconds), "bytes": size}
+    try:
+        with open(root / HISTORY, "a", encoding="utf-8") as file:
+            file.write(json.dumps(note, ensure_ascii=False) + "\n")
+    except OSError as error:
+        print(f"  couldn't note its speed: {error}")
     return True
 
 
@@ -424,7 +503,7 @@ def download(queue, root):
             tried.add(items[0].number)
             item = look_up(queue, root, items[0])
             if item:
-                print(f"{item.folder}  {item.url}  ({len(items) - 1} more after this)", flush=True)
+                print(f"{item.folder}  {item.url}  {item.name and item.name + '  '}({len(items) - 1} more after this)", flush=True)
             try:
                 if not item or not download_one(queue, root, inbox, item, filled):
                     left.append(items[0])
@@ -453,11 +532,14 @@ def main(args=None, root=ROOT):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("queue", help="add pages from $URLS or the command line, and show the list").add_argument("urls", nargs="*")
+    commands.add_parser("titles", help="write each game's name after its link")
     commands.add_parser("download", help="open each page, and put its download in the right folder")
     options = parser.parse_args(args)
     queue = Queue(root)
     if options.command == "queue":
         return show(queue, root, " ".join([*options.urls, os.environ.get("URLS", "")]))
+    if options.command == "titles":
+        return add_names(queue, root)
     discs.WORK.mkdir(parents=True, exist_ok=True)
     with open(discs.WORK / "downloads.lock", "w") as lock:
         try:

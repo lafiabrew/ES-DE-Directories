@@ -36,6 +36,7 @@ downloads.txt ─ vimm.py ─> psp/Game.7z ─ roms.py ─> psp/Game.chd ─ syn
 | [sets.py](../tools/sets.py) | Several discs, several versions | `make playlists`, `make doubles` |
 | [vimm.py](../tools/vimm.py), [browser/](../tools/browser) | The download list, and the add-on that clicks Download | `make queue`, `make download` |
 | [auto.py](../tools/auto.py) | All of it in the background | `make auto`, `make progress`, `make stop` |
+| [stats.py](../tools/stats.py) | Reads `.downloads.jsonl`, the list and the folders | `make stats` |
 | [report.py](../tools/report.py) | Reads the list and `auto.log` | `make report` |
 | [startup.py](../tools/startup.py) | Writes `ROM queue.cmd` in the Windows Startup folder, which runs `auto.py hold` | `make startup` |
 | [doctor.py](../tools/doctor.py) | Checks the setup | `make doctor` |
@@ -63,6 +64,7 @@ This is why exFAT drives keep every original: they have no hard links.
 |---|---|
 | `downloads.txt` | The download list, and what's done |
 | `.checksums.json` | Checksums for `make health`, and where `make backup` goes |
+| `.downloads.jsonl` | The size and duration of every download, one per line, for `make stats` |
 | `.renames.jsonl` | Every `make rename`, one run per line, for `make undo`. Delete it and old names can't be put back |
 | `.not-synced.txt` | What `make space LEAVE=` keeps off the handheld |
 | `../ROMs originals` | Originals that were moved instead of deleted |

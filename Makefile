@@ -7,7 +7,7 @@ MAKEFLAGS += --keep-going --no-print-directory
 export URLS DOWNLOADS LEAVE COPY PATCH HOURS OFF
 TO ?=
 
-.PHONY: help queue download status gaps names rename undo bios achievements compare sync pull space saves restore cards backup health playlists doubles doctor patch report startup auto progress stop plugins test $(SYSTEMS)
+.PHONY: help queue titles download status gaps names rename undo bios achievements compare sync pull space saves restore cards backup health playlists doubles doctor patch stats report startup auto progress stop plugins test $(SYSTEMS)
 
 help: ## List these commands
 	@awk -F ':.*## ' '/^[a-z0-9]+:.*## / { printf "  make %-13s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -16,6 +16,9 @@ help: ## List these commands
 
 queue: ## List the Vimm pages to download. To add some: make queue URLS="..."
 	@python3 -B tools/vimm.py queue
+
+titles: ## Write each game's name after its link in downloads.txt
+	@python3 -B tools/vimm.py titles
 
 download: ## Open those pages one by one, and put each download in its console's folder
 	@python3 -B tools/vimm.py download
@@ -94,6 +97,9 @@ doctor: ## Check that everything these tools need is in place, and how to fix wh
 
 patch: ## Apply a hack or translation to a copy: make patch GAME="gba/Game.gba" PATCH="/path/to/Hack.bps"
 	@python3 -B tools/patch.py --game "$$GAME" --patch "$$PATCH"
+
+stats: ## Show what landed per hour, download speeds, and how big your library is. Changes nothing
+	@python3 -B tools/stats.py
 
 report: ## Sum up what was downloaded, and what needs a look. For longer than a day: make report HOURS=48
 	@python3 -B tools/report.py --hours "$$HOURS"

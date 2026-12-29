@@ -1,6 +1,7 @@
 """Tests for patch.py, report.py and startup.py."""
 
 import datetime
+import json
 import unittest
 import zlib
 from unittest import mock
@@ -9,6 +10,7 @@ import auto
 import patch
 import report
 import startup
+import stats
 import vimm
 from test_library import Case
 
@@ -107,6 +109,46 @@ class ReportTest(Case):
 
     def test_hours_must_be_a_number(self):
         self.assertEqual(self.say(report.main, ["--hours", "soon"], self.root)[0], 1)
+
+
+class StatsTest(Case):
+    def test_it_measures_downloads_and_the_library(self):
+        note = {"page": "1", "folder": "psp", "file": "A.7z", "opened": 1767225600, "seconds": 100, "bytes": 10**9}
+        lines = [json.dumps(note), json.dumps({**note, "seconds": 500}), '{"page": "3", "by']
+        (self.root / vimm.HISTORY).write_text("\n".join(lines))
+        (self.root / vimm.LIST).write_text("# done 2026-01-01T23:00:00 https://vimm.net/vault/1 psp A.7z\nhttps://vimm.net/vault/3 psp\n")
+        (self.root / "psp").mkdir(exist_ok=True)
+        (self.root / "psp/A.chd").write_bytes(b"x")
+        result, output = self.say(stats.main, self.root)
+        self.assertEqual(result, 0)
+        for part in ("2 downloads, 2.0 GB, 3.3 MB/s overall", "slowest 2.0, usual 6.0, fastest 10.0", "1 game, about 1 GB", "2026-01-01  1", "psp           1 files"):
+            self.assertIn(part, output)
+
+    def test_an_empty_folder_is_fine(self):
+        self.assertIn("No downloads measured yet", self.say(stats.main, self.root)[1])
+
+
+    def test_landed_per_hour(self):
+        now = datetime.datetime(2026, 1, 2, 12)
+        games = [{"opened": (now - datetime.timedelta(hours=ago)).timestamp(), "seconds": 60, "bytes": 2 * 10**9} for ago in (1, 1, 30)]
+        output = self.say(stats.show_hours, games, now)[1]
+        self.assertIn("Fri 2026-01-02 11:00   2 games     4.0 GB", output)
+        self.assertNotIn("2026-01-01", output)
+
+
+class ProgressTest(Case):
+    def test_it_says_when_it_is_and_what_landed_lately(self):
+        now = datetime.datetime.now()
+        stamps = [(now - datetime.timedelta(minutes=ago)).isoformat(timespec="seconds") for ago in (600, 120, 60 - 1, 5)]
+        (self.root / vimm.LIST).write_text("".join(f"# done {stamp} https://vimm.net/vault/{number} psp A.7z\n" for number, stamp in enumerate(stamps, 1))
+                                           + "https://vimm.net/vault/9 psp\n")
+        with (mock.patch.object(auto, "running", return_value=None), mock.patch.object(vimm, "titles", return_value=""),
+              mock.patch.object(vimm, "downloads_folder", return_value=self.root / "none")):
+            result, output = self.say(auto.show_progress, self.root)
+        self.assertEqual(result, 0)
+        self.assertRegex(output, r"^\w{3} \d{4}-\d\d-\d\d \d\d:\d\d  Not running. 4 downloaded, 1 to go")
+        self.assertIn("2 in the last hour, 3 in the last 6 hours, 4 in the last 24", output)
+        self.assertRegex(output, r"around \w{3} \d\d:\d\d, at")
 
 
 class StartupTest(Case):

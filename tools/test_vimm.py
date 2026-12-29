@@ -84,6 +84,32 @@ class QueueTest(Case):
         self.assertEqual({*vimm.FOLDERS.values()} - known, set())
 
 
+    def test_names_are_added_from_the_public_lists_and_survive_a_download(self):
+        self.list.write_text(f"# mine\n{PSP}\n{PS2} ps2 opened 2026-12-28T20:00:00\n")
+        pages = {vimm.PAGE + "PSP/S": '<a href="/vault/2">Other</a><a href="/vault/PSP/S/?page=2">2</a> <a href="/vault/PSP/S/?page=2">Next</a>',
+                 vimm.PAGE + "PSP/S/?page=2": '<a href="/vault/23755" onmouseover="x(this)">Simpsons  Game &amp; <b>#1</b></a>',
+                 vimm.PAGE + "PS2/A": '<a href="/vault/7959">An opened Door</a><a href="/vault/1">Other</a>'}
+        with mock.patch.object(vimm, "list_page", side_effect=lambda at: pages.get(at, "")) as read:
+            code, output = self.run_tool("titles")
+        self.assertEqual(code, 0, output)
+        named = f"# mine\n{PSP} psp # Simpsons Game & #1\n{PS2} ps2 opened 2026-12-28T20:00:00 # An opened Door\n"
+        self.assertEqual(self.list.read_text(), named)
+        self.assertNotIn(mock.call(vimm.PAGE + "PS2/B"), read.mock_calls)  # It had everything by then.
+        self.on_open[PSP + vimm.MARK] = self.on_open[PSP] = lambda: self.arrive("Simpsons.zip")
+        self.assertIn("Simpsons Game & #1", self.run_tool("queue")[1])
+        items = vimm.Queue(self.root).waiting()
+        vimm.Queue(self.root).change(items[0], items[0]._replace(opened=1))
+        self.assertIn("# Simpsons Game & #1\n", self.list.read_text())
+
+    def test_a_check_for_a_person_keeps_the_names_found_so_far(self):
+        self.list.write_text(f"{PSP} psp\n{PS2} ps2\n")
+        pages = {vimm.PAGE + "PS2/A": '<a href="/vault/7959">A Game</a>', vimm.PAGE + "PSP/A": '<form id="turnstile-form">'}
+        with mock.patch.object(vimm, "list_page", side_effect=lambda at: pages.get(at, "")):
+            code, output = self.run_tool("titles")
+        self.assertEqual((code, self.list.read_text()), (1, f"{PSP} psp\n{PS2} ps2 # A Game\n"), output)
+        self.assertIn("try again later", output)
+
+
 class DownloadTest(Case):
     def test_each_download_goes_to_its_console_and_is_not_asked_for_again(self):
         self.list.write_text(f"{PSP}\n{PS2}\n")
@@ -161,6 +187,16 @@ class DownloadTest(Case):
             code, output = self.run_tool("download")
         self.assertEqual((code, self.opened), (0, []), output)
         self.assertTrue((self.root / "psp" / "A.zip").exists())
+
+    def test_it_notes_the_speed(self):
+        numbers = ["101", "102"]
+        self.list.write_text("".join(f"{vimm.PAGE}{number} ps2\n" for number in numbers))
+        for number in numbers:
+            self.on_open[vimm.PAGE + number] = lambda number=number: self.arrive(f"{number}.zip")
+        code, output = self.run_tool("download")
+        self.assertEqual((code, output.count("MB/s on average")), (0, 2), output)
+        noted = [json.loads(line) for line in (self.root / vimm.HISTORY).read_text().splitlines()]
+        self.assertEqual([note["page"] for note in noted], numbers)
 
     def test_it_stops_when_no_page_gives_a_download(self):
         self.list.write_text("".join(f"https://vimm.net/vault/{number} psp\n" for number in range(1, 9)))

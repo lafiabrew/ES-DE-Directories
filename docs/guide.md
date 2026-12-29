@@ -85,6 +85,7 @@ make download
 The add-on only runs on Vimm's game pages, only clicks on pages that `make download` opened, and never touches the check.
 
 - **The list is `downloads.txt`**, in your ROMs folder. You can paste links into it, one per line, reorder them or delete them, even while `make download` runs.
+- **To see which games they are**, run `make titles`. It writes each name after its link, such as `https://vimm.net/vault/7959 ps2 # Name`. Anything after the `#` is only for you.
 - **You can stop at any time.** A download that's still going can finish, and the next `make download` picks it up.
 - **Your other downloads stay where they are.** Windows records where each file came from. If it has no record, you're asked.
 - **Does your browser save files somewhere else?** Use `make download DOWNLOADS=/mnt/d/Downloads`.
@@ -96,8 +97,9 @@ The add-on only runs on Vimm's game pages, only clicks on pages that `make downl
 `make auto` works through `downloads.txt` in the background. Each game is made ready and copied to the handheld while the next one downloads, and **archives are deleted** just as with `make psp`. It backs up your saves first.
 
 - **On Windows, you get a notification** when a page asks whether you're human, when a page is skipped, and when everything is done.
-- **`make progress`** shows the speed and roughly how long is left. **`make stop`** stops it, and the next `make auto` carries on.
+- **`make progress`** shows the time, what landed lately, the speed and roughly when it will be finished. **`make stop`** stops it, and the next `make auto` carries on.
 - **After a restart of your PC**, run `make auto` again, or let `make startup` do that whenever you log in.
+- **`make stats`** shows what landed in each of the last 24 hours, the usual speed for each hour, how much is left, and the size of your library.
 - **`make report`** sums up what was downloaded and what went wrong, such as after a night.
 - **It stops after three pages in a row without a download**, because then something is wrong with the site.
 

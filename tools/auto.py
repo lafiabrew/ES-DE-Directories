@@ -168,24 +168,33 @@ def stop():
     return 0
 
 
+def landed(root):
+    """When each download finished, going by the list. The oldest lines only have a date, so they're left out."""
+    text = (root / vimm.LIST).read_text(encoding="utf-8") if (root / vimm.LIST).exists() else ""
+    return [datetime.datetime.fromisoformat(stamp) for stamp in re.findall(r"^# done (\S+T\S+)", text, re.M)]
+
+
 def pace(root):
     """Seconds between the latest downloads, or None if there are too few to tell."""
-    text = (root / vimm.LIST).read_text(encoding="utf-8") if (root / vimm.LIST).exists() else ""
-    times = [datetime.datetime.fromisoformat(stamp) for stamp in re.findall(r"^# done (\S+T\S+)", text, re.M)][-11:]
+    times = landed(root)[-11:]
     gaps = [(later - earlier).total_seconds() for earlier, later in zip(times, times[1:])]
     return statistics.median(gaps) if len(gaps) >= 2 else None
 
 
 def show_progress(root):
-    queue = vimm.Queue(root)
+    queue, now_is = vimm.Queue(root), datetime.datetime.now()
     left, inbox = queue.waiting(), vimm.downloads_folder()
-    print(f"{'Running' if running() else 'Not running'}. {len(queue.done())} downloaded, {len(left)} to go.")
+    print(f"{now_is:%a %Y-%m-%d %H:%M}  {'Running' if running() else 'Not running'}. {len(queue.done())} downloaded, {len(left)} to go.")
+    if times := landed(root):
+        recent = [sum(now_is - time <= datetime.timedelta(hours=hours) for time in times) for hours in (1, 6, 24)]
+        print("  landed       {} in the last hour, {} in the last 6 hours, {} in the last 24".format(*recent))
     before = vimm.arriving(inbox) if inbox.is_dir() else {}
     if before:
         time.sleep(5)
         now = vimm.arriving(inbox)
         speed = max(sum(now.values()) - sum(before.values()), 0) / 5
-        print(f"  downloading  {sum(now.values()) / 1e6:,.0f} MB so far, at {speed / 1e6:.1f} MB/s")
+        name = max(left, key=lambda item: item.opened).name if left else ""
+        print(f"  downloading  {name and name + ', '}{sum(now.values()) / 1e6:,.0f} MB so far, at {speed / 1e6:.1f} MB/s")
     if "Are you human" in vimm.titles():
         print("  WAITING FOR YOU: answer the check in your browser")
     for name in SYSTEMS:
@@ -193,7 +202,7 @@ def show_progress(root):
             print(f"  to shrink    {name}: {', '.join(path.name for path in files[:3])}" + (f" and {len(files) - 3} more" if len(files) > 3 else ""))
     if left:
         each = pace(root)
-        print(f"  finished     in about {each * len(left) / 3600:.0f} hours, at {each / 60:.0f} minutes a game" if each
+        print(f"  finished     in about {each * len(left) / 3600:.0f} hours, around {now_is + datetime.timedelta(seconds=each * len(left)):%a %H:%M}, at {each / 60:.0f} minutes a game" if each
               else "  finished     can't tell yet. It takes three downloads to know the pace")
     if running() and log_path().exists():
         lines = [line for line in log_path().read_text(errors="replace").splitlines() if line.strip()]

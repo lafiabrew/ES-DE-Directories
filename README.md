@@ -35,6 +35,7 @@ New here? [Set it up](docs/guide.md#set-it-up) first.
 |---|---|---|
 | `make` | Lists the commands | No |
 | `make queue` | Lists the [Vimm pages](docs/guide.md#download-from-a-list) you want to download, and adds the ones in `URLS="..."` | Only `downloads.txt` |
+| `make titles` | Writes each game's name after its link, from Vimm's public lists | Only `downloads.txt` |
 | `make download` | Opens those pages one by one, and puts each download in its console's folder | Moves the downloads |
 | `make auto` | Does it all [in the background](docs/guide.md#let-it-run-by-itself): downloads the list, gets every game ready, and copies it to the handheld | **Yes** |
 | `make progress`, `make stop` | Shows how far that is, or stops it | No |
@@ -58,6 +59,7 @@ New here? [Set it up](docs/guide.md#set-it-up) first.
 | `make doubles` | Lists games you have in several versions, and asks which to keep | Moves the others to `ROMs originals` |
 | `make plugins` | Lets some PSP games use the right stick, in PPSSPP on the handheld | Adds files to the handheld |
 | `make patch` | Applies an `.ips`, `.ups` or `.bps` patch to a copy of a game | Adds the patched game |
+| `make stats` | Shows what landed per hour, download speeds, what's left, and how big your library is | No |
 | `make report` | Sums up what was downloaded and what needs a look. `HOURS=48` looks further back | No |
 | `make startup` | Carries on with `make auto` when you log in to Windows. `OFF=1` turns it off | One file in your Windows Startup folder |
 | `make doctor` | Checks that everything the tools need is in place, and says how to fix what isn't | No |
