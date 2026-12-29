@@ -56,6 +56,7 @@ chdman extractcd -i game.chd -o game.cue -ob game.bin      # the same for PSX
 - **WSL can't reach USB devices**, so the tools call the Windows `adb.exe`.
 - **Send small files as one archive.** 6,333 BIOS files took 12 minutes that way, checks included.
 - **The connection drops out now and then**, so the sync tries again by itself.
+- **In an app's own folder, run `chmod 666` on what you push.** Otherwise the app may be able to read a file, but not change it.
 - **A laptop that goes to sleep stops the copy.** Keep it on its charger with the lid open.
 - **RetroArch from the Play Store has no all-files access.** It may not find BIOS files outside its own folder, `Android/media/com.retroarch/RetroArch/system`.
 - **DuckStation has its own BIOS folder too**: `Android/data/com.github.stenzek.duckstation/files/bios`.
