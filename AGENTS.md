@@ -23,10 +23,10 @@ make status            # what's waiting
 
 | Command | Safe to run at any time? |
 |---|---|
-| `make`, `make status`, `make gaps`, `make names`, `make bios`, `make achievements`, `make compare`, `make progress`, `make test` | Yes. They don't change games or the handheld |
+| `make`, `make status`, `make gaps`, `make names`, `make bios`, `make achievements`, `make compare`, `make progress`, `make report`, `make doctor`, `make space` without `LEAVE` or `COPY`, `make test` | Yes. They don't change games or the handheld |
 | `make health`, `make saves`, `make playlists`, `make queue` | They only add notes, backups or lists |
-| `make sync`, `make pull`, `make plugins`, `make backup` | They add files to a device, drive or this folder. Ask first |
-| `make <folder>`, `make auto`, `make download`, `make rename`, `make doubles`, `make stop` | They move, rename or delete files, or interrupt a job. Only when asked |
+| `make sync`, `make pull`, `make plugins`, `make backup`, `make cards`, `make patch`, `make startup` | They add files to a device, drive or this folder. Ask first |
+| `make <folder>`, `make auto`, `make download`, `make rename`, `make doubles`, `make restore`, `make stop` | They move, rename or delete files, or interrupt a job. Only when asked |
 
 ## Changing the tools
 

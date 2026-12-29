@@ -142,7 +142,7 @@ RetroArch only logs in when a game starts, so a wrong password shows up late.
 
 ## 3DS
 
-- **Installed games can't be used on a PC as they are.** They're locked to the console they were installed on.
+- **Installed games can't be used on a PC as they are.** They're locked to the console they were installed on. GodMode9 can export them on the 3DS itself.
 - **We picked [Azahar RF](https://github.com/rfandango/azahar-rf) for Android.** With its landscape layout on Single Screen, a second display should show the other screen by itself. We haven't tried a game yet.
 
 ## ES-DE on Android

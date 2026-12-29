@@ -48,12 +48,19 @@ New here? [Set it up](docs/guide.md#set-it-up) first.
 | `make compare` | Shows which ready games and BIOS files the handheld is missing | No |
 | `make sync` | Copies those to the handheld over USB, and checks every copy | Adds files to the handheld |
 | `make pull` | Copies games that are only on the handheld to your PC, and checks every copy | Adds games here |
+| `make space` | Shows how full the handheld is, and whether the rest of your list fits. `LEAVE="xbox"` keeps something off it, `COPY="xbox"` allows it again | Only `.not-synced.txt` |
 | `make saves` | Backs up the handheld's saves to a dated folder in `ROMs saves`, next to your ROMs folder | Adds a backup |
+| `make restore` | Puts a backup of your saves back on the handheld. Asks which, and backs up the current ones first | **Replaces saves**, after you type `yes` |
+| `make cards` | Backs up the saves on a PSP or 3DS memory card, and fetches [exported 3DS games](docs/guide.md#3ds-games) | Adds a backup, and games in `n3ds` |
 | `make backup` | Copies games, BIOS files and saves to a second drive. The first time, say which: `make backup TO=/mnt/d` | Adds files there |
 | `make health` | Reads every game in full, and reports any that went bad since the last check | No |
 | `make playlists` | Writes an `.m3u` for each game with several discs, so you can swap them | Adds `.m3u` files |
 | `make doubles` | Lists games you have in several versions, and asks which to keep | Moves the others to `ROMs originals` |
 | `make plugins` | Lets some PSP games use the right stick, in PPSSPP on the handheld | Adds files to the handheld |
+| `make patch` | Applies an `.ips`, `.ups` or `.bps` patch to a copy of a game | Adds the patched game |
+| `make report` | Sums up what was downloaded and what needs a look. `HOURS=48` looks further back | No |
+| `make startup` | Carries on with `make auto` when you log in to Windows. `OFF=1` turns it off | One file in your Windows Startup folder |
+| `make doctor` | Checks that everything the tools need is in place, and says how to fix what isn't | No |
 | `make gaps` | Explains what the tools can't handle yet, and how to add it | No |
 | `make test` | Tests the tools in throwaway folders | No |
 

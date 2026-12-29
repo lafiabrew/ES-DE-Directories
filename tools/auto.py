@@ -142,6 +142,17 @@ def start():
     return 0
 
 
+def hold(root):
+    """Start it, and stay until it's done. For `make startup`."""
+    if not vimm.Queue(root).waiting():
+        return 0
+    start()
+    time.sleep(10)  # It needs a moment to take the lock.
+    while running():
+        time.sleep(LOOK)
+    return 0
+
+
 def stop():
     process = running()
     if not process:
@@ -192,9 +203,9 @@ def show_progress(root):
 
 def main(args=None, root=ROOT):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("start", "run", "stop", "progress"))
+    parser.add_argument("command", choices=("start", "run", "hold", "stop", "progress"))
     command = parser.parse_args(args).command
-    return {"start": start, "stop": stop, "run": lambda: run(root), "progress": lambda: show_progress(root)}[command]()
+    return {"start": start, "stop": stop, "run": lambda: run(root), "hold": lambda: hold(root), "progress": lambda: show_progress(root)}[command]()
 
 
 if __name__ == "__main__":

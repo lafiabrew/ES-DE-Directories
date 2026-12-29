@@ -16,6 +16,8 @@
 !/docs/how-it-works.md
 !/.github/
 !/.github/wgm-hive.yml
+!/.github/workflows/
+!/.github/workflows/test.yml
 
 # The empty folders that the original repo is about.
 !/ROMs/

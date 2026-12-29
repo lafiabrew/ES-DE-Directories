@@ -4,10 +4,10 @@
 SYSTEMS := $(shell python3 -B tools/systems.py)
 MAKEFLAGS += --keep-going --no-print-directory
 
-export URLS DOWNLOADS
+export URLS DOWNLOADS LEAVE COPY PATCH HOURS OFF
 TO ?=
 
-.PHONY: help queue download status gaps names rename undo bios achievements compare sync pull saves backup health playlists doubles auto progress stop plugins test $(SYSTEMS)
+.PHONY: help queue download status gaps names rename undo bios achievements compare sync pull space saves restore cards backup health playlists doubles doctor patch report startup auto progress stop plugins test $(SYSTEMS)
 
 help: ## List these commands
 	@awk -F ':.*## ' '/^[a-z0-9]+:.*## / { printf "  make %-13s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -62,8 +62,17 @@ sync: ## Copy those games and their BIOS files to the handheld over USB
 pull: ## Copy games that are only on the handheld to this PC. Changes nothing there
 	@python3 -B tools/sync.py pull
 
+space: ## Show how full the handheld is. To leave something off it: make space LEAVE="xbox"
+	@python3 -B tools/space.py --leave "$$LEAVE" --copy "$$COPY"
+
 saves: ## Back up the saves on the handheld to a dated folder next to this one
 	@python3 -B tools/saves.py
+
+restore: ## Put a backup of your saves back on the handheld. Asks which, and backs up what's there first
+	@python3 -B tools/restore.py
+
+cards: ## Back up the saves on a PSP or 3DS card, and fetch 3DS games exported with GodMode9
+	@python3 -B tools/cards.py
 
 backup: ## Copy games, BIOS files and saves to a second drive. The first time: make backup TO=/mnt/d
 	@python3 -B tools/library.py backup "$(TO)"
@@ -79,6 +88,18 @@ doubles: ## List games that are here in several versions, and ask which to keep
 
 plugins: ## Let GTA and Metal Gear Solid on PSP use the right stick, in PPSSPP on the handheld
 	@python3 -B tools/plugins.py
+
+doctor: ## Check that everything these tools need is in place, and how to fix what isn't
+	@python3 -B tools/doctor.py
+
+patch: ## Apply a hack or translation to a copy: make patch GAME="gba/Game.gba" PATCH="/path/to/Hack.bps"
+	@python3 -B tools/patch.py --game "$$GAME" --patch "$$PATCH"
+
+report: ## Sum up what was downloaded, and what needs a look. For longer than a day: make report HOURS=48
+	@python3 -B tools/report.py --hours "$$HOURS"
+
+startup: ## Carry on with make auto when you log in to Windows. To turn it off: make startup OFF=1
+	@python3 -B tools/startup.py --off "$$OFF"
 
 test: ## Test the tools in throwaway folders
 	@python3 -B -m unittest discover -s tools

@@ -13,9 +13,9 @@ $xml.LoadXml('{xml}')
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{sender}').Show([Windows.UI.Notifications.ToastNotification]::new($xml))"""
 
 
-def powershell(command):
+def powershell(command, timeout=60):
     return subprocess.run(["powershell.exe", "-NoProfile", "-Command", command], stdin=subprocess.DEVNULL, capture_output=True,
-                          text=True, errors="replace", timeout=60).stdout.strip()
+                          text=True, errors="replace", timeout=timeout).stdout.strip()
 
 
 def linux_path(windows):

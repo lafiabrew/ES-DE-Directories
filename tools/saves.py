@@ -31,6 +31,11 @@ PLACES = {
     "PPSSPP": ("ROMs/psp/PSP", ("SAVEDATA", "PPSSPP_STATE")),
     "PPSSPP shared": ("PSP", ("SAVEDATA", "PPSSPP_STATE")),
 }
+APPS = {
+    "DuckStation": "com.github.stenzek.duckstation", "ARMSX2": "come.nanodata.armsx2", "Dolphin": "org.dolphinemu.dolphinemu",
+    "hakuX": "com.jreinach.hakux", "RetroArch": "com.retroarch", "RetroArch shared": "com.retroarch",
+    "PPSSPP": "org.ppsspp.ppsspp", "PPSSPP shared": "org.ppsspp.ppsspp", "Beside games": "com.retroarch",
+}
 BESIDE = r"find ROMs -maxdepth 2 -type f \( -iname '*.sav' -o -iname '*.srm' -o -iname '*.dsv' -o -iname '*.state*' \) 2>/dev/null"
 TRIES = 3  # A game that's being played can save in the middle of a copy.
 
@@ -63,7 +68,7 @@ def look(handheld):
 
 def is_open(handheld, label):
     """Whether an emulator is running, even in the background."""
-    return bool(handheld.shell(f"pidof {PLACES[label][0].split('/')[2]}; true"))
+    return bool(handheld.shell(f"pidof {APPS[label]}; true"))
 
 
 def fetch(handheld, sums, target):
@@ -100,6 +105,10 @@ def contents(folder):
     return {path.relative_to(folder).as_posix(): sha1(read(path)).hex() for path in folder.rglob("*") if path.is_file()}
 
 
+def backups(root):
+    return sorted(path for path in folder_for(root).glob("20*") if path.is_dir() and path.suffix != ".part")
+
+
 def back_up(handheld, root, now):
     store = folder_for(root)
     for attempt in range(TRIES):
@@ -112,7 +121,7 @@ def back_up(handheld, root, now):
         if not sums:
             print("There are no saves on the handheld that can be copied.")
             return
-        earlier = sorted(path for path in store.glob("20*") if path.is_dir() and path.suffix != ".part")
+        earlier = backups(root)
         if earlier and contents(earlier[-1]) == {local_name(path): checksum for path, checksum in sums.items()}:
             print(f"Nothing new to copy since the backup in {earlier[-1]}.")
             return

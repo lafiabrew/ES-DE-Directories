@@ -41,6 +41,7 @@ SYSTEMS = {
     "dreamcast": System((".chd",), chd=("createcd",)),
     "saturn": System((".chd",), chd=("createcd",)),
     "segacd": System((".chd",), chd=("createcd",)),
+    "n3ds": System((".3ds", ".cci", ".cxi", ".3dsx", ".zcci", ".zcxi", ".z3dsx")),
     "xbox": System((".iso", ".xiso"), ("redump/Microsoft - Xbox.dat",)),
 }
 

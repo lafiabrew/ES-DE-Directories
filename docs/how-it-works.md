@@ -28,11 +28,18 @@ downloads.txt ─ vimm.py ─> psp/Game.7z ─ roms.py ─> psp/Game.chd ─ syn
 | [achievements.py](../tools/achievements.py) | Compares fingerprints with RetroAchievements' lists. Keeps those in `~/.cache/rom-achievements`, and the key in `~/.config/rom-tools` | `make achievements` |
 | [sync.py](../tools/sync.py) | Talks to the handheld through `adb` | `make compare`, `make sync`, `make pull` |
 | [saves.py](../tools/saves.py) | Backs up the handheld's saves | `make saves` |
+| [restore.py](../tools/restore.py) | Puts a backup of the saves back | `make restore` |
+| [cards.py](../tools/cards.py) | Reads PSP and 3DS memory cards through Windows | `make cards` |
+| [space.py](../tools/space.py) | Room on the handheld, and what stays off it | `make space` |
 | [plugins.py](../tools/plugins.py) | Adds PPSSPP plugins to the handheld | `make plugins` |
 | [library.py](../tools/library.py) | Copies the library to a second drive, and finds damage | `make backup`, `make health` |
 | [sets.py](../tools/sets.py) | Several discs, several versions | `make playlists`, `make doubles` |
 | [vimm.py](../tools/vimm.py), [browser/](../tools/browser) | The download list, and the add-on that clicks Download | `make queue`, `make download` |
 | [auto.py](../tools/auto.py) | All of it in the background | `make auto`, `make progress`, `make stop` |
+| [report.py](../tools/report.py) | Reads the list and `auto.log` | `make report` |
+| [startup.py](../tools/startup.py) | Writes `ROM queue.cmd` in the Windows Startup folder, which runs `auto.py hold` | `make startup` |
+| [doctor.py](../tools/doctor.py) | Checks the setup | `make doctor` |
+| [patch.py](../tools/patch.py) | Applies patches. `.ups` and `.bps` have checksums for the game and the result, `.ips` has none | `make patch` |
 | [windows.py](../tools/windows.py) | Notifications on Windows | |
 | [gaps.py](../tools/gaps.py) | Says what the tools can't do yet | `make gaps` |
 
@@ -57,6 +64,7 @@ This is why exFAT drives keep every original: they have no hard links.
 | `downloads.txt` | The download list, and what's done |
 | `.checksums.json` | Checksums for `make health`, and where `make backup` goes |
 | `.renames.jsonl` | Every `make rename`, one run per line, for `make undo`. Delete it and old names can't be put back |
+| `.not-synced.txt` | What `make space LEAVE=` keeps off the handheld |
 | `../ROMs originals` | Originals that were moved instead of deleted |
 | `../ROMs saves` | Dated backups of the handheld's saves |
 | `/var/tmp/rom-tools` | Work in progress, locks and `auto.log`. On the Linux drive, because `chdman` is about ten times slower on the Windows one |
@@ -105,10 +113,13 @@ A tool that's already running keeps the code it started with. The background job
 
 `make test` runs everything in throwaway folders. The handheld, the browser and the internet are pretend, while `chdman`, 7-Zip and `dolphin-tool` are the real ones. Tests for a program you don't have are skipped, so look at the number of skipped tests.
 
+GitHub runs the same tests on every push, from `.github/workflows/test.yml`. In a fork, Actions has to be turned on once.
+
 `test_docs.py` checks that the docs only name commands that exist, that the README lists every command, and that links between the docs lead somewhere.
 
 ## What isn't proven yet
 
 - Saturn, Sega CD, Dreamcast, GameCube and Wii discs, and PS2 games from a CD, haven't been played on the handheld after shrinking. Most of these were only tried with small made-up discs.
 - `make backup`, `make health` and `make doubles` have only run on test files.
-- Putting a save back hasn't been tried.
+- `make restore` and `make startup` have only run in tests.
+- No 3DS game has been exported, fetched and played yet.

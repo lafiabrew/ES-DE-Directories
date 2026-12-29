@@ -8,6 +8,7 @@ import argparse
 import collections
 import contextlib
 import fcntl
+import fnmatch
 import glob
 import os
 import secrets
@@ -28,6 +29,7 @@ BIOS = f"{DEVICE}/bios"
 # WSL can't reach USB devices, so this uses adb on the Windows side.
 WINGET = "/mnt/c/Users/*/AppData/Local/Microsoft/WinGet/Packages/Google.PlatformTools*/platform-tools/adb.exe"
 BATCH = 500_000_000  # BIOS files travel together, in archives of about this many bytes.
+LEFT_OUT = ".not-synced.txt"  # What `make space` was told to leave off the handheld.
 TRIES = 3  # For each file. USB connections drop out now and then.
 # Give the files of a batch their real names, and print the ones whose name is taken.
 MOVE = """cd {temp}/files && find . -type f | while IFS= read -r file; do
@@ -157,6 +159,17 @@ def ready_games(name, root):
     return sorted(path for path in folder.iterdir() if path.is_file() and path.name.lower().endswith((*SYSTEMS[name].games, ".m3u")))
 
 
+def left_out(root):
+    path = root / LEFT_OUT
+    return [line.strip() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()] if path.exists() else []
+
+
+def is_left_out(name, path, patterns):
+    """Whether a game matches a line such as `xbox`, `ps2/Burnout*` or `ps2/Burnout (USA).chd`."""
+    game = f"{name}/{path.name}".casefold()
+    return any(line in (name, game) or fnmatch.fnmatchcase(game, line) for line in map(str.casefold, patterns))
+
+
 def other_name(handheld, source, folder, spare):
     """The name a game has on the handheld, if the same file is there under another one."""
     same_size = [path for path, size in spare.items() if size == source.stat().st_size]
@@ -166,7 +179,7 @@ def other_name(handheld, source, folder, spare):
 
 def plan(handheld, root):
     """Work out what the handheld is missing. Returns ([(source, target)], lines to print)."""
-    copies, lines = [], []
+    copies, lines, skip = [], [], left_out(root)
 
     def compare(label, wanted, folder):
         """`wanted` holds (source, path below the folder)."""
@@ -191,7 +204,7 @@ def plan(handheld, root):
     if bios := sorted(path for path in (root / "bios").rglob("*") if path.is_file()):
         compare("bios", [(path, str(path.relative_to(root / "bios"))) for path in bios], BIOS)
     for name in SYSTEMS:
-        if games := ready_games(name, root):
+        if games := [path for path in ready_games(name, root) if not is_left_out(name, path, skip)]:
             compare(name, [(path, path.name) for path in games], f"{DEVICE}/{name}")
     return copies, lines
 

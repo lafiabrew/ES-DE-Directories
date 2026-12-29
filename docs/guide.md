@@ -58,6 +58,7 @@ cp .gitignore .git/info/exclude
 | `psx`, `saturn`, `segacd`, `dreamcast` | `.zip` or `.7z` with a `.cue` and its `.bin` files | `.chd` | **Deleted** |
 | `ps2`, `psp` | `.zip`, `.7z`, `.iso`. For PS2 games on a CD, an archive with a `.cue` | `.chd` | Archives are **deleted**. Your own `.iso` files move to `ROMs originals`, next to your ROMs folder |
 | `gc`, `wii` | `.zip`, `.7z`, `.iso` | `.rvz` | The same |
+| `n3ds` | `.zip`, `.7z` | `.3ds`, `.cci`, `.cxi` | **Deleted** |
 
 Saturn, Sega CD, Dreamcast, GameCube and Wii are new, and we haven't played their results on the handheld yet. Try one game first.
 
@@ -96,7 +97,8 @@ The add-on only runs on Vimm's game pages, only clicks on pages that `make downl
 
 - **On Windows, you get a notification** when a page asks whether you're human, when a page is skipped, and when everything is done.
 - **`make progress`** shows the speed and roughly how long is left. **`make stop`** stops it, and the next `make auto` carries on.
-- **After a restart of your PC**, run `make auto` again.
+- **After a restart of your PC**, run `make auto` again, or let `make startup` do that whenever you log in.
+- **`make report`** sums up what was downloaded and what went wrong, such as after a night.
 - **It stops after three pages in a row without a download**, because then something is wrong with the site.
 
 ## Copy games to a handheld
@@ -108,6 +110,18 @@ The add-on only runs on Vimm's game pages, only clicks on pages that `make downl
 Games go to `/sdcard/ROMs/<system>`. Your whole `bios` folder goes to `/sdcard/ROMs/bios`, so point your emulators there. Nothing on the handheld is ever replaced or deleted, and you can unplug it at any time: the next `make sync` carries on.
 
 **Are the games on the handheld, but not on your PC?** Run `make pull`. It copies the ones your PC doesn't have, replaces nothing, and leaves the handheld as it is. After that, `make backup` includes them. Saves aren't games: `make saves` copies those.
+
+**Is the handheld getting full?** `make space` shows what each console takes up. `make space LEAVE="xbox"` stops `make sync` from copying Xbox games, and `make space LEAVE="ps2/Burnout*"` does that for some games. What's already on the handheld stays there.
+
+## 3DS games
+
+Games installed on a 3DS are locked to that console, so copying them off the card isn't enough. On a 3DS with GodMode9, export them first:
+
+1. Start GodMode9, press HOME, and choose **Title manager**, then the SD card.
+2. Pick a game, then **Manage Title...** and **Dump CXI/NDS file**. It ends up in `gm9/out` on the card.
+3. Put the card in your PC and run `make cards`, then `make sync`.
+
+`make cards` leaves out any export that's still locked. It also leaves out `.cia` files, which **Build CIA** makes: those have to be installed inside Azahar, and don't show up in the `n3ds` folder's game list. We haven't taken a game through these steps yet, so try a small one first.
 
 ## See which games have achievements
 
@@ -126,7 +140,10 @@ Games go to `/sdcard/ROMs/<system>`. Your whole `bios` folder goes to `/sdcard/R
 - **`make backup` never replaces a file.** A game that went bad isn't copied, so the good copy stays good.
 - **The first `make health` only takes note** of what every file looks like. From the second one on, it can find damage. It checks the backup too.
 
-Backups of your saves are in `ROMs saves`, next to your ROMs folder: one folder per date, and in it one per emulator. There's no command to put them back. You'd copy them by hand, and we haven't tried that yet.
+Backups of your saves are in `ROMs saves`, next to your ROMs folder: one folder per date, and in it one per emulator.
+
+- **`make restore` puts one back.** It asks for the date and the emulator, backs up what's there now, and only goes ahead if you type `yes`. Close the emulator first. It hasn't been used on real saves yet.
+- **`make cards` backs up a PSP or 3DS memory card.** It only reads the card. 3DS saves are locked to their console, so that backup is for the same 3DS.
 
 ## Names, discs and versions
 
@@ -138,6 +155,7 @@ Backups of your saves are in `ROMs saves`, next to your ROMs folder: one folder 
 
 - **To undo a `make rename`**, run `make undo`. It lists each past run and asks which one to put back. For one game, add part of its name: `make undo GAME="mother 3"`. It still works after a game has been shrunk.
 - **`make undo` only renames games on this PC.** The handheld keeps its copy under the newer name, so the next `make sync` adds the game there a second time.
+- **Hacks and translations:** `make patch GAME="gba/Game.gba" PATCH="/path/to/Hack.bps"` makes a patched copy beside the game. It can't patch a `.chd` or `.rvz`.
 - **Games with several discs:** `make playlists` writes one `.m3u` for each. Open that one, and the emulator can swap discs.
 - **The same game twice:** `make doubles` lists the versions and asks which to keep. The others move to `ROMs originals`.
 
@@ -153,6 +171,8 @@ Backups of your saves are in `ROMs saves`, next to your ROMs folder: one folder 
 Both build on TheFloW's [Remastered Controls](https://github.com/TheOfficialFloW/RemasteredControls).
 
 ## When something goes wrong
+
+**Start with `make doctor`.** It checks the programs, the handheld, the add-on and free space, and says how to fix what's missing.
 
 | You see | What it means | What to do |
 |---|---|---|
