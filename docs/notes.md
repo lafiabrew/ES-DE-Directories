@@ -89,6 +89,8 @@ This goes for version 0.1-8974. Newer versions use other names for games with se
 - **RetroAchievements recognises a game by a fingerprint of its contents**, so its file name doesn't matter. A `.chd` has the same fingerprint as its disc.
 - **Each game only accepts some releases.** Many PSP ones want the European release. [RAHasher](https://github.com/RetroAchievements/RALibretro/releases) prints a file's fingerprint, and the game's page on their site lists the ones it accepts.
 - **RetroArch can't recognise PSX games in `.pbp` files.** DuckStation reads them as they are. For RetroArch they'd have to be `.chd`, which also takes 16% less space.
+- **RAHasher 1.8.5 can't read `.pbp` or `.rvz`.** It does read `.chd`, for PS2 games on CD too.
+- **The 3DS has no achievements yet** (December 2026). It has a number in their code, and [Azahar's support](https://github.com/azahar-emu/azahar/pull/1752) is an unfinished draft.
 
 ## Discs of other consoles
 

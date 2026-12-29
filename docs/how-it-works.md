@@ -25,7 +25,8 @@ downloads.txt ─ vimm.py ─> psp/Game.7z ─ roms.py ─> psp/Game.chd ─ syn
 | [files.py](../tools/files.py) | Saves and moves files without ever replacing one | |
 | [names.py](../tools/names.py) | Finds official names by contents | `make names`, `make rename` |
 | [bios.py](../tools/bios.py) | Checks BIOS files | `make bios` |
-| [sync.py](../tools/sync.py) | Talks to the handheld through `adb` | `make compare`, `make sync` |
+| [achievements.py](../tools/achievements.py) | Compares fingerprints with RetroAchievements' lists. Keeps those in `~/.cache/rom-achievements`, and the key in `~/.config/rom-tools` | `make achievements` |
+| [sync.py](../tools/sync.py) | Talks to the handheld through `adb` | `make compare`, `make sync`, `make pull` |
 | [saves.py](../tools/saves.py) | Backs up the handheld's saves | `make saves` |
 | [plugins.py](../tools/plugins.py) | Adds PPSSPP plugins to the handheld | `make plugins` |
 | [library.py](../tools/library.py) | Copies the library to a second drive, and finds damage | `make backup`, `make health` |

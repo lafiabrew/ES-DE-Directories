@@ -15,6 +15,12 @@ here() { printf '%s' "$1" | sed "s#/sdcard#$PHONE#g"; }
 case "$1" in
   devices) [ -e "$PHONE/unplugged" ] || printf 'List of devices attached\n%s\n' "$ATTACHED" ;;
   shell) sh -c "$(here "$2")" ;;
+  pull)
+    case "$DAMAGE" in
+      all) head -c 2 "$(here "$2")" > "$3" ;;
+      *) cp "$(here "$2")" "$3" ;;
+    esac
+    [ -z "$APPEARS" ] || printf mine > "$APPEARS" ;;
   push)
     case "$DAMAGE" in
       unplug) touch "$PHONE/unplugged"; exit 1 ;;
@@ -105,6 +111,50 @@ class SyncTest(unittest.TestCase):
         code, output = self.run_tool("sync", DAMAGE="batch")
         self.assertEqual((code, self.on_phone()), (0, {f"gba/{self.game.name}": b"game" * 1000, **bios}), output)
         self.assertIn("again    4 BIOS files, one by one", output)
+
+    def add_to_phone(self, name, data):
+        path = self.phone / "ROMs" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+
+    def here(self):
+        return {str(path.relative_to(self.root)): path.read_bytes() for path in self.root.rglob("*") if path.is_file()}
+
+    def test_pull_only_brings_games_that_are_missing_here(self):
+        self.add_to_phone("gc/It's $HOME & more (USA).rvz", b"cube")
+        self.add_to_phone("gba/Old name.gba", b"game" * 1000)  # The same as self.game.
+        for name in ("gc/systeminfo.txt", "gc/.sync-1.part", "gc/.hidden.rvz", "psp/PSP/SAVEDATA/a.iso", "bios/x.bin"):
+            self.add_to_phone(name, b"not a game")
+        before, phone = self.here(), self.on_phone()
+        self.assertIn("`make pull` would copy 1 game here", self.run_tool("compare")[1])
+        self.assertEqual(self.here(), before)
+        code, output = self.run_tool("pull")
+        self.assertEqual((code, self.here()), (0, before | {"gc/It's $HOME & more (USA).rvz": b"cube", ".pull.lock": b""}), output)
+        self.assertEqual(self.on_phone(), phone)
+        self.assertIn(f"it's here as {self.game.name}", output)
+        (self.phone / "ROMs/gba/Old name.gba").unlink()
+        self.assertIn("is here too", self.run_tool("pull")[1])
+
+    def test_pull_leaves_another_version_here_alone(self):
+        self.add_to_phone(f"gba/{self.game.name.upper()}", b"theirs")
+        before = self.here()
+        self.assertEqual((self.run_tool("pull")[0], self.here()), (0, before))
+
+    def test_a_damaged_pull_leaves_nothing_behind(self):
+        self.add_to_phone("gc/a.rvz", b"cube")
+        (self.root / "gc").mkdir()
+        (self.root / ".pull.lock").touch()
+        before = self.here()
+        (self.root / "gc/.pull-1.part").write_bytes(b"cut off")
+        code, output = self.run_tool("pull", DAMAGE="all")
+        self.assertEqual((code, self.here()), (1, before), output)
+        self.assertIn("PROBLEM  a.rvz: the copy did not match", output)
+
+    def test_pull_does_not_replace_a_file_that_appears(self):
+        self.add_to_phone("gc/a.rvz", b"cube")
+        (self.root / "gc").mkdir()
+        code, output = self.run_tool("pull", APPEARS=str(self.root / "gc/a.rvz"))
+        self.assertEqual((code, (self.root / "gc/a.rvz").read_bytes(), len(list((self.root / "gc").iterdir()))), (1, b"mine", 1), output)
 
     def test_a_game_that_was_renamed_here_is_not_copied_again(self):
         (self.phone / "ROMs/gba").mkdir()

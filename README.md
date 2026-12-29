@@ -44,8 +44,10 @@ New here? [Set it up](docs/guide.md#set-it-up) first.
 | `make rename` | Renames the games whose official name is certain, and remembers the old names | **Yes** |
 | `make undo` | Lists past renames and asks which to put back. `GAME="mother 3"` shows only some games | Only the names you choose |
 | `make bios` | Checks the BIOS files your games need | No |
+| `make achievements` | Shows which games have achievements on RetroAchievements. Asks for your key the first time | No |
 | `make compare` | Shows which ready games and BIOS files the handheld is missing | No |
 | `make sync` | Copies those to the handheld over USB, and checks every copy | Adds files to the handheld |
+| `make pull` | Copies games that are only on the handheld to your PC, and checks every copy | Adds games here |
 | `make saves` | Backs up the handheld's saves to a dated folder in `ROMs saves`, next to your ROMs folder | Adds a backup |
 | `make backup` | Copies games, BIOS files and saves to a second drive. The first time, say which: `make backup TO=/mnt/d` | Adds files there |
 | `make health` | Reads every game in full, and reports any that went bad since the last check | No |

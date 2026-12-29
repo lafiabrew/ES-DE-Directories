@@ -107,7 +107,16 @@ The add-on only runs on Vimm's game pages, only clicks on pages that `make downl
 
 Games go to `/sdcard/ROMs/<system>`. Your whole `bios` folder goes to `/sdcard/ROMs/bios`, so point your emulators there. Nothing on the handheld is ever replaced or deleted, and you can unplug it at any time: the next `make sync` carries on.
 
-**Are the games on the handheld, but not on your PC?** These tools only copy games from the PC to the handheld. `make backup` doesn't include games that are only on the handheld.
+**Are the games on the handheld, but not on your PC?** Run `make pull`. It copies the ones your PC doesn't have, replaces nothing, and leaves the handheld as it is. After that, `make backup` includes them. Saves aren't games: `make saves` copies those.
+
+## See which games have achievements
+
+`make achievements` checks your games against [RetroAchievements](https://retroachievements.org). The first time, it asks for your web API key, which is in your settings on their site. It's saved outside this folder, so it can't end up in git.
+
+- **yes**: this release has achievements. Log in to RetroAchievements in the emulator to earn them.
+- **other**: the game has a set, but for a different release. The link shows which ones it accepts.
+- **unsure**: a `.pbp` or `.rvz`, which can't be checked here. The emulator can tell you.
+- **no**: there's no set for it.
 
 ## Keep your saves and games safe
 

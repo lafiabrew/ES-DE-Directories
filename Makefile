@@ -7,10 +7,10 @@ MAKEFLAGS += --keep-going --no-print-directory
 export URLS DOWNLOADS
 TO ?=
 
-.PHONY: help queue download status gaps names rename undo bios compare sync saves backup health playlists doubles auto progress stop plugins test $(SYSTEMS)
+.PHONY: help queue download status gaps names rename undo bios achievements compare sync pull saves backup health playlists doubles auto progress stop plugins test $(SYSTEMS)
 
 help: ## List these commands
-	@awk -F ':.*## ' '/^[a-z0-9]+:.*## / { printf "  make %-10s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+	@awk -F ':.*## ' '/^[a-z0-9]+:.*## / { printf "  make %-13s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
 	@echo "  make <folder>: get that folder's games ready to play, then remove what they came in."
 	@echo "                 Folders: $(SYSTEMS)"
 
@@ -50,11 +50,17 @@ undo: ## List past renames, and ask which to put back. For some games: make undo
 bios: ## Check the BIOS files your games need. Changes nothing
 	@python3 -B tools/bios.py
 
+achievements: ## Show which games have achievements on RetroAchievements. Changes nothing
+	@python3 -B tools/achievements.py
+
 compare: ## Show which ready games the handheld is missing. Changes nothing
 	@python3 -B tools/sync.py compare
 
 sync: ## Copy those games and their BIOS files to the handheld over USB
 	@python3 -B tools/sync.py sync
+
+pull: ## Copy games that are only on the handheld to this PC. Changes nothing there
+	@python3 -B tools/sync.py pull
 
 saves: ## Back up the saves on the handheld to a dated folder next to this one
 	@python3 -B tools/saves.py

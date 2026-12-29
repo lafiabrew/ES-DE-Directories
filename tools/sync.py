@@ -1,13 +1,15 @@
-"""Copy ready games and BIOS files to an Android handheld over USB.
+"""Copy ready games and BIOS files to an Android handheld over USB, and games back from it.
 
-Run it through the Makefile: `make compare`, then `make sync`.
-It only adds files to the handheld, and checks every copy there with a checksum.
+Run it through the Makefile: `make compare`, then `make sync` or `make pull`.
+It only adds files, on either side, and checks every copy with a checksum.
 """
 
 import argparse
 import collections
 import contextlib
+import fcntl
 import glob
+import os
 import secrets
 import shlex
 import shutil
@@ -76,6 +78,9 @@ class Handheld:
 
     def push(self, source, target):
         self.run("push", windows_path(source) if self.adb.endswith(".exe") else str(source), target)
+
+    def pull(self, source, target):
+        self.run("pull", source, windows_path(target) if self.adb.endswith(".exe") else str(target))
 
     def files(self, folder):
         """List a folder on the handheld, as {path below it: size}."""
@@ -237,26 +242,121 @@ def copy(handheld, copies):
     return done, failed
 
 
+def plan_pull(handheld, root):
+    """Work out which games are only on the handheld. Returns ([(source, target, size)], lines to print)."""
+    copies, lines = [], []
+    for name, system in SYSTEMS.items():
+        folder = f"{DEVICE}/{name}"
+        there = {path: size for path, size in handheld.files(folder).items()
+                 if "/" not in path and not path.startswith(".") and path.lower().endswith((*system.games, ".m3u"))}
+        here = {path.name.casefold(): path for path in ready_games(name, root)}
+        names = {path.casefold() for path in there}
+        spare = [path for key, path in here.items() if key not in names]
+        new, twins = [], []
+        for path, size in sorted(there.items()):
+            if path.casefold() in here:
+                continue
+            same_size = [mine for mine in spare if mine.stat().st_size == size]
+            theirs = handheld.checksum(f"{folder}/{path}") if same_size else None
+            twin = next((mine for mine in same_size if checksum(mine) == theirs), None)
+            if twin:
+                twins.append(f"  same     {path}: it's here as {twin.name}")
+            else:
+                new.append((f"{folder}/{path}", root / name / path, size))
+        if new:
+            lines.append(f"{name}: {len(new)} only on the handheld ({sum(size for *_, size in new) / 1e9:.1f} GB)")
+            lines.extend(f"  pull     {target.name}" for _, target, _ in new)
+        lines.extend(twins)
+        copies.extend(new)
+    return copies, lines
+
+
+def fetch(handheld, source, target):
+    """Copy one game here. It only gets its real name once its checksum matches."""
+    target.parent.mkdir(exist_ok=True)
+    temp = target.with_name(f".pull-{secrets.token_hex(8)}.part")
+    try:
+        wanted = handheld.checksum(source)
+        handheld.pull(source, temp)
+        if checksum(temp) != wanted:
+            raise Problem("the copy did not match")
+        try:
+            os.link(temp, target)  # Unlike a rename, this can't replace a file.
+        except FileExistsError:
+            raise Problem("a file with that name appeared here") from None
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+@contextlib.contextmanager
+def only_pull(root):
+    """Allow one pull at a time, and remove what an earlier one left behind when it was cut off."""
+    with open(root / ".pull.lock", "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Problem("Another `make pull` is still running.") from None
+        for name in SYSTEMS:
+            for leftover in (root / name).glob(".pull-*.part"):
+                leftover.unlink()
+        yield
+
+
+def pull(handheld, copies):
+    """Copy games here. Returns how many made it, and how many didn't."""
+    done = failed = 0
+    for source, target, _ in copies:
+        for attempt in range(1, TRIES + 1):
+            try:
+                fetch(handheld, source, target)
+                done += 1
+                print(f"  copied   {target.name}  ({done} of {len(copies)})", flush=True)
+                break
+            except (Problem, OSError) as error:
+                last = attempt == TRIES or target.exists()
+                print(f"  {'PROBLEM' if last else 'again  '}  {target.name}: {error}", flush=True)
+                handheld.reconnect()
+                if last:
+                    failed += 1
+                    break
+    return done, failed
+
+
 def main(args=None, root=ROOT):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("compare", "sync"))
+    parser.add_argument("command", choices=("compare", "sync", "pull"))
     command = parser.parse_args(args).command
     try:
         handheld = Handheld()
-        copies, lines = plan(handheld, root)
-        print("\n".join(lines) or "No games are ready to copy yet.", flush=True)
-        size = sum(source.stat().st_size for source, _ in copies)
-        if size > handheld.free() - 2_000_000_000:
-            raise Problem(f"That's {size / 1e9:.0f} GB, more than fits on the handheld.")
-        if command == "compare" or not copies:
-            print(f"`make sync` would copy {count(len(copies), 'file')}." if copies else "The handheld has everything.")
-            return 0
-        handheld.clear_leftovers()
+        if command == "pull":
+            copies, lines = plan_pull(handheld, root)
+            print("\n".join(lines) or "Every game on the handheld is here too.", flush=True)
+            size = sum(size for *_, size in copies)
+            if size > shutil.disk_usage(root).free - 2_000_000_000:
+                raise Problem(f"That's {size / 1e9:.0f} GB, more than fits here.")
+            if not copies:
+                return 0
+        else:
+            copies, lines = plan(handheld, root)
+            print("\n".join(lines) or "No games are ready to copy yet.", flush=True)
+            size = sum(source.stat().st_size for source, _ in copies)
+            if size > handheld.free() - 2_000_000_000:
+                raise Problem(f"That's {size / 1e9:.0f} GB, more than fits on the handheld.")
+            if command == "compare" or not copies:
+                print(f"`make sync` would copy {count(len(copies), 'file')}." if copies else "The handheld has everything.")
+                if command == "compare" and (extra := plan_pull(handheld, root)[0]):
+                    print(f"`make pull` would copy {count(len(extra), 'game')} here that {'is' if len(extra) == 1 else 'are'} only on the handheld ({sum(size for *_, size in extra) / 1e9:.1f} GB).")
+                return 0
+            handheld.clear_leftovers()
     except Problem as error:
         print(error)
         return 1
     try:
-        done, failed = copy(handheld, copies)
+        if command == "pull":
+            with only_pull(root):
+                done, failed = pull(handheld, copies)
+        else:
+            done, failed = copy(handheld, copies)
     except Problem as error:
         print(f"{error} Then run it again to carry on.")
         return 1
