@@ -101,6 +101,7 @@ Only Hardcore lets you master a game. It blocks loading save states, and [their 
 | PPSSPP | `PSP/SYSTEM/<game ID>_ppsspp.ini` with `[Achievements]` and `AchievementsChallengeMode = False`. Also copy `[ControlMapping]` from `controls.ini` into it, or that game gets the default buttons |
 | DuckStation | Hold the game, Game Properties, Achievements. It's saved as `gamesettings/<serial number>.ini`, under the first disc's number |
 | Dolphin | None: its switch is for all games. Also turn off Dual Core, which [isn't supported](https://docs.retroachievements.org/general/emulator-support-and-issues.html) for achievements |
+| RetroArch | Not tried yet: `config/<core>/<game>.cfg` with `cheevos_hardcore_mode_enable = "false"` |
 
 RetroArch only logs in when a game starts, so a wrong password shows up late.
 
@@ -123,6 +124,14 @@ RetroArch only logs in when a game starts, so a wrong password shows up late.
 - **A `.xiso.iso` is an `.iso` that was already made smaller.** It needs no converting.
 - **A complete disc is almost 8 GB.** Much of that is padding and a part for DVD players, which games don't use.
 - **On a Snapdragon chip, add a Turnip graphics driver** in its settings. Without one, some games are slower or look wrong.
+
+## Linking a Game Boy Advance to a GameCube game
+
+- **Dolphin 2612 can't do it on Android.** It's an [open request](https://github.com/dolphin-emu/dolphin/pull/14745), and [Dolphin Duo](https://github.com/Krystovirus/Dolphin-Duo) is an unofficial build that includes it. It installs next to the official app, with its own settings and saves.
+- **Sonic Adventure 2: Battle and Sonic Advance run side by side**, one on each screen. The buttons control the screen you touched last. We haven't moved a Chao yet.
+- **To set it up**, make controller port 2 an Emulated GBA. Then choose GBA ROM 2 and a 16 KB GBA BIOS.
+- **The Game Boy game has its own save**, `GBA/Saves/<game>-2.sav`. A copy of RetroArch's `.srm` works under that name. Don't copy it back into a Hardcore game.
+- **Turn off Automatic 16:9 profiles for GameCube**, or set `DuoProfiles = False` under `[Settings]` in `GFX.ini`. It switches on cheats by itself, and Sonic Adventure 2 then complains about a master code.
 
 ## Wii U
 
