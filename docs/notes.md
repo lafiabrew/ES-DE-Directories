@@ -15,7 +15,7 @@ Notes from moving games off a PSP and a 3DS and tidying them for ES-DE, in Decem
 |---|---|---|
 | PSP: `ISO/` | PSP games | Copy to `psp/` |
 | PSP: `PSP/GAME/<game ID>/EBOOT.PBP` | PSX games, with up to five discs in one file | Copy to `psx/` as `<name>.pbp`. RetroArch plays them as they are. Homebrew lives in the same folder |
-| PSP: `PSP/SAVEDATA/` | Saves | PPSSPP uses the same folders. PSX saves need converting for RetroArch, which we haven't tried |
+| PSP: `PSP/SAVEDATA/` | Saves | PPSSPP uses the same folders. PSX saves need [converting](#psx-saves-from-a-psp) |
 | 3DS: `Nintendo 3DS/` | Installed games, locked to that console | See [3DS](#3ds) |
 
 ## Recognising a rip
@@ -33,7 +33,7 @@ Notes from moving games off a PSP and a 3DS and tidying them for ES-DE, in Decem
 | System | How | Does it play on our handheld? |
 |---|---|---|
 | PSP | `chdman createdvd -hs 2048 -c zstd` | Yes, in PPSSPP |
-| PSX | `chdman createcd` | Not tried yet |
+| PSX | `chdman createcd` | Yes, in DuckStation |
 | PS2 | `chdman createdvd -hs 16384 -c zstd` | Yes, in ARMSX2. NetherSX2 can't read this kind |
 
 We measured four PSP games, and all of them converted back to identical ISOs. As `.7z` they took 3.1 GB, as `.chd` 4.0 GB, and as `.iso` 6.3 GB.
@@ -60,6 +60,18 @@ chdman extractcd -i game.chd -o game.cue -ob game.bin      # the same for PSX
 - **RetroArch from the Play Store has no all-files access.** It may not find BIOS files outside its own folder, `Android/media/com.retroarch/RetroArch/system`.
 - **DuckStation has its own BIOS folder too**: `Android/data/com.github.stenzek.duckstation/files/bios`.
 
+## PSX saves from a PSP
+
+- **`SCEVMC0.VMP` is an ordinary memory card behind a header of 128 bytes.** Cut that off, and what's left is a `.mcd` file for DuckStation.
+- **DuckStation finds a card by its name.** On Android they're in `Android/data/com.github.stenzek.duckstation/files/memcards`:
+
+| Game | Name of the card |
+|---|---|
+| One disc | The title in DuckStation's own list, such as `Chocobo Racing (USA)_1.mcd` |
+| Several discs in one `.pbp` | The title inside the `.pbp`, such as `Final Fantasy IX_1.mcd` |
+
+This goes for version 0.1-8974. Newer versions use other names for games with several discs.
+
 ## Both sticks in PSP games
 
 - **PPSSPP loads plugins from `PSP/PLUGINS`** in its memory stick folder. The four `RightAn` entries under Control mapping must be mapped. On our handheld they already were.
@@ -71,7 +83,7 @@ chdman extractcd -i game.chd -o game.cue -ob game.bin      # the same for PSX
 
 - **RetroAchievements recognises a game by a fingerprint of its contents**, so its file name doesn't matter. A `.chd` has the same fingerprint as its disc.
 - **Each game only accepts some releases.** Many PSP ones want the European release. [RAHasher](https://github.com/RetroAchievements/RALibretro/releases) prints a file's fingerprint, and the game's page on their site lists the ones it accepts.
-- **RetroArch can't recognise PSX games in `.pbp` files.** Turned into `.chd`, 9 of our 10 would be, and they'd take 16% less space.
+- **RetroArch can't recognise PSX games in `.pbp` files.** DuckStation reads them as they are. For RetroArch they'd have to be `.chd`, which also takes 16% less space.
 
 ## 3DS
 
