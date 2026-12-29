@@ -34,7 +34,7 @@ Notes from moving games off a PSP and a 3DS and tidying them for ES-DE, in Decem
 |---|---|---|
 | PSP | `chdman createdvd -hs 2048 -c zstd` | Yes, in PPSSPP |
 | PSX | `chdman createcd` | Not tried yet |
-| PS2 | Not shrunk so far | Not tried yet. ARMSX2 lists `.chd` as supported, so try one before adding it |
+| PS2 | `chdman createdvd -hs 16384 -c zstd` | Yes, in ARMSX2. NetherSX2 can't read this kind |
 
 We measured four PSP games, and all of them converted back to identical ISOs. As `.7z` they took 3.1 GB, as `.chd` 4.0 GB, and as `.iso` 6.3 GB.
 
@@ -43,6 +43,8 @@ chdman extractdvd -i game.chd -o game.iso                  # turn a PSP .chd bac
 chdman extractcd -i game.chd -o game.cue -ob game.bin      # the same for PSX
 ```
 
+- **For PS2 we use what ARMSX2 makes itself.** San Andreas went from 4.5 to 3.1 GB. `lzma` saves another 3%, but takes six times as much work to read.
+- **A PS2 disc can have two layers, and its header only counts the first.** So a PS2 disc is always kept whole. Only PSP rips have extra data to leave out.
 - **Work on the Linux drive, then copy the result over.** One game took 19 seconds there and 208 on the Windows drive.
 - **`zstd` makes files 1 to 3% bigger than the default** and converts faster. PPSSPP's own guide suggests it.
 - **`chdman` never finishes on a `.cue` without tracks**, so the tools read the `.cue` first.

@@ -131,7 +131,7 @@ def read_psp_iso(path, official):
     return official.by_sha1.get(checksum.hexdigest()), official.likely([game_id])
 
 
-def read_psp_chd(path, official):
+def read_dvd_chd(path, official):
     with open(path, "rb") as file:
         header = file.read(84)
     if header[:8] != b"MComprHD" or header[12:16] != b"\0\0\0\5":
@@ -220,8 +220,10 @@ def combine(discs, official):
 
 # How to read each type of game. Any other type in SYSTEMS is known by the checksum of the whole file.
 READERS = {
-    ("psp", ".iso"): read_psp_iso,  # Not in SYSTEMS, because it still has to be shrunk.
-    ("psp", ".chd"): read_psp_chd,
+    ("ps2", ".iso"): read_whole_file,  # An .iso isn't in SYSTEMS, because it still has to be shrunk.
+    ("ps2", ".chd"): read_dvd_chd,
+    ("psp", ".iso"): read_psp_iso,
+    ("psp", ".chd"): read_dvd_chd,
     ("psx", ".pbp"): read_psx_pbp,
     ("psx", ".chd"): None,  # Can't be recognised. Its only checksum is for all its tracks together.
 }

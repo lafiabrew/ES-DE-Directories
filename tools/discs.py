@@ -169,22 +169,25 @@ def take_out(archive, entry, folder):
     return folder / entry.name
 
 
-def length_of(iso):
+def length_of(iso, system):
+    """How much of an ISO to use: everything, or just the disc if its rips can have extra data."""
+    size = iso.stat().st_size
     with open(iso, "rb") as file:
         try:
-            return disc_length(file, iso.stat().st_size)
+            length = disc_length(file, size)
         except ValueError as error:
             raise Keep(str(error)) from None
+    return length if system.trim else max(length, size)
 
 
-def disc_sha1(iso):
+def disc_sha1(iso, system):
     with open(iso, "rb") as file:
-        return sha1(disc_data(file, length_of(iso)))
+        return sha1(disc_data(file, length_of(iso, system)))
 
 
-def exact_copy(iso, target):
-    """Copy just the disc in an ISO, without extra data after its end."""
-    length = length_of(iso)
+def exact_copy(iso, target, system):
+    """Copy the disc in an ISO."""
+    length = length_of(iso, system)
     target.parent.mkdir(exist_ok=True)
     with open(iso, "rb") as source, open(target, "wb") as output:
         for chunk in disc_data(source, length):
@@ -192,7 +195,7 @@ def exact_copy(iso, target):
     return target
 
 
-def shrink_archive(work, archive, entries, folder, command):
+def shrink_archive(work, archive, entries, folder, system):
     """Shrink every disc in an archive. Returns True if that used every byte of them."""
     work.empty()
     unpacked = {take_out(archive, entry, work.folder): entry for entry in entries}
@@ -202,24 +205,24 @@ def shrink_archive(work, archive, entries, folder, command):
     complete = True
     for disc, files in parts.items():
         copy = disc
-        if disc.suffix.lower() == ".iso" and length_of(disc) != disc.stat().st_size:
-            copy, complete = exact_copy(disc, work.folder / "exact" / disc.name), False
+        if disc.suffix.lower() == ".iso" and length_of(disc, system) != disc.stat().st_size:
+            copy, complete = exact_copy(disc, work.folder / "exact" / disc.name, system), False
 
         def confirm(disc=disc, copy=copy, files=files):
-            if not all(matches(path, unpacked[path]) for path in files) or copy != disc and sha1(read(copy)) != disc_sha1(disc):
+            if not all(matches(path, unpacked[path]) for path in files) or copy != disc and sha1(read(copy)) != disc_sha1(disc, system):
                 raise Keep("the unpacked copy was damaged. Try again")
 
-        shrink(work, copy, folder / f"{disc.stem}.chd", command, confirm)
+        shrink(work, copy, folder / f"{disc.stem}.chd", system.chd, confirm)
     return complete
 
 
-def shrink_loose(work, iso, command):
+def shrink_loose(work, iso, system):
     """Shrink an ISO of your own. It has no checksum to compare with, so it's read twice."""
     work.empty()
-    disc = exact_copy(iso, work.folder / iso.name)
+    disc = exact_copy(iso, work.folder / iso.name, system)
 
     def confirm():
-        if disc_sha1(iso) != sha1(read(disc)):
+        if disc_sha1(iso, system) != sha1(read(disc)):
             raise Keep("it changed during the run, or reading it twice gave two different results")
 
-    shrink(work, disc, iso.with_suffix(".chd"), command, confirm)
+    shrink(work, disc, iso.with_suffix(".chd"), system.chd, confirm)

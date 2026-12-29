@@ -141,6 +141,18 @@ class DiscsTest(unittest.TestCase):
         self.assertEqual(self.run_tool("ready", "psp")[0], 0)
         self.assertEqual(self.originals(), {"psp/x.zip": before})
 
+    def test_a_ps2_disc_with_two_layers_is_kept_whole(self):
+        """Its header only counts the first layer, but what comes after that isn't extra data."""
+        disc, ps2 = iso() + iso(), self.root / "ps2"
+        ps2.mkdir()
+        (ps2 / "own.iso").write_bytes(disc)
+        self.pack(ps2 / "archived.7z", {"archived.iso": disc})
+        code, output = self.run_tool("ready", "ps2")
+        self.assertEqual((code, self.files(ps2)), (0, ["archived.chd", "own.chd"]), output)
+        for chd in ps2.iterdir():
+            self.assertEqual(self.back_to_iso(chd), disc)
+        self.assertEqual(self.originals(), {"ps2/own.iso": disc})
+
     def test_cds_with_and_without_music_become_chds(self):
         games = {"Music (USA)": cd("Music (USA)"), "Quiet (USA)": cd("Quiet (USA)", sound=False)}
         self.pack(self.psx / "Music (USA).7z", games["Music (USA)"])

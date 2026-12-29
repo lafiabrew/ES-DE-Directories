@@ -63,7 +63,7 @@ def reason(name, path, played, thorough):
     if system and (suffix in system.games or (system.chd and suffix == discs.disc_type(system) == ".iso")):
         return None
     if system and system.chd and suffix in (".cue", ".bin"):
-        return "loose CD files aren't handled. In a .zip or .7z they are"
+        return "loose CD files aren't handled. In a .zip or .7z they are" if discs.disc_type(system) == ".cue" else "games on a CD aren't handled here, only .iso files"
     return None if suffix in played else f"neither ES-DE nor these tools know {suffix or 'files without a type'} here"
 
 

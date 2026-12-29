@@ -46,10 +46,12 @@ class GapsTest(unittest.TestCase):
     def test_other_gaps_are_named_with_their_reason(self):
         (self.root / "snes/a.rar").write_bytes(b"x")
         (self.root / "psx/a.cue").write_bytes(b"x")
+        (self.root / "ps2").mkdir()
+        (self.root / "ps2/a.cue").write_bytes(b"x")
         (self.root / "gba/a.xyz").write_bytes(b"x")
         self.add_zip("gba/b.zip", {"b.sfc": "x"})
         short = self.output(gaps.show_short)
-        for reason in ("can't open .rar", "Loose CD files", "know .xyz here", "No .gba inside"):
+        for reason in ("can't open .rar", "Loose CD files", "Games on a CD aren't handled here", "know .xyz here", "No .gba inside"):
             self.assertIn(reason, short, reason)
 
     def test_the_brief_looks_further_than_status_does(self):

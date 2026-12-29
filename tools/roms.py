@@ -40,7 +40,7 @@ def handle_archive(path, system, work, would_add):
             names = [entry.name.rsplit(".", 1)[0] + ".chd" for entry in games if entry.name.lower().endswith(discs.disc_type(system))]
             ready = all(path.with_name(name).exists() or name.casefold() in would_add for name in names)
             if work:
-                complete = discs.shrink_archive(work, archive, games, path.parent, system.chd)
+                complete = discs.shrink_archive(work, archive, games, path.parent, system)
             would_add.update({name.casefold(): None for name in names})
         else:
             ready = unpack(path, archive, games, work, would_add)
@@ -83,10 +83,10 @@ def unpack(path, archive, games, work, would_add):
 def handle_iso(path, system, work, would_add):
     """Shrink a loose ISO, then move the original out of the way."""
     before = version(path)
-    discs.length_of(path)  # Notices one that is still being copied.
+    discs.length_of(path, system)  # Notices one that is still being copied.
     ready = path.with_suffix(".chd").exists() or path.with_suffix(".chd").name.casefold() in would_add
     if work:
-        discs.shrink_loose(work, path, system.chd)
+        discs.shrink_loose(work, path, system)
         remove(path, before, work.root)
     would_add[path.with_suffix(".chd").name.casefold()] = None
     if ready and not work:

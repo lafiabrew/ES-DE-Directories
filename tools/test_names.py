@@ -193,7 +193,7 @@ class NamesTest(unittest.TestCase):
     def test_most_systems_go_by_the_whole_file(self):
         """This also covers any system added to systems.py, unless it needs its own way of reading."""
         renames = {}
-        for system in set(COVERED) - {"psp", "psx"}:
+        for system in set(COVERED) - {"ps2", "psp", "psx"}:
             for kind in SYSTEMS[system].games:
                 for number in range(len(SYSTEMS[system].lists)):
                     file, name, data = f"{system}/{kind[1:]}{number}{kind}", f"Cats for {kind[1:]} {number} (USA)", os.urandom(5000)
@@ -242,13 +242,14 @@ class NamesTest(unittest.TestCase):
         output = self.assert_renamed({}, says="unknown  empty.gba")
         self.assertIn("problem  blank.iso: not a disc image", output)
 
-    def test_a_half_copied_psp_chd_is_a_problem(self):
+    def test_a_half_copied_chd_is_a_problem(self):
         disc = psp_disc("ULUS-10000")
-        self.list_game("psp", "Squeezed (USA)", disc)
-        self.add("psp/whole.chd", chd(disc))
+        for system in ("ps2", "psp"):
+            self.list_game(system, "Squeezed (USA)", disc)
+            self.add(f"{system}/whole.chd", chd(disc))
         self.add("psp/no map.chd", chd(disc, map_at=300))  # It would start right where the file ends.
         self.add("psp/no metadata.chd", chd(disc, metadata_at=300))
-        output = self.assert_renamed({"psp/whole.chd": "psp/Squeezed (USA).chd"})
+        output = self.assert_renamed({f"{system}/whole.chd": f"{system}/Squeezed (USA).chd" for system in ("ps2", "psp")})
         self.assertEqual(output.count("  problem  no m"), 2, output)
 
     def test_psx_blocks_of_the_wrong_size_are_a_problem(self):

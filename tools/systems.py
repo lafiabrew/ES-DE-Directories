@@ -14,16 +14,18 @@ class System(NamedTuple):
     games: tuple  # File types that are ready to play.
     lists: tuple = ()  # Where the official names come from, in libretro-database/metadat.
     chd: tuple = ()  # For discs that get shrunk: the chdman command, checked on the real player.
+    trim: bool = False  # Whether rips can have extra data after the end of the disc, which is left out.
 
 
 # Never add bios or an arcade folder: emulators load those zips as they are.
 SYSTEMS = {
     "gba": System((".gba",), ("no-intro/Nintendo - Game Boy Advance.dat",)),
     "gbc": System((".gbc", ".gb"), ("no-intro/Nintendo - Game Boy Color.dat", "no-intro/Nintendo - Game Boy.dat")),
-    # Not shrunk: common Android builds of the PS2 emulator can't read the newer kind of .chd.
-    "ps2": System((".iso",), ("redump/Sony - PlayStation 2.dat",)),
+    # What ARMSX2 makes itself. Older emulators, such as NetherSX2, can't read this kind.
+    # Never trim: the header of a disc with two layers only counts the first one.
+    "ps2": System((".chd",), ("redump/Sony - PlayStation 2.dat",), chd=("createdvd", "-hs", "16384", "-c", "zstd")),
     "psp": System((".chd",), ("redump/Sony - PlayStation Portable.dat", "no-intro/Sony - PlayStation Portable (PSN).dat"),
-                  chd=("createdvd", "-hs", "2048", "-c", "zstd")),
+                  chd=("createdvd", "-hs", "2048", "-c", "zstd"), trim=True),
     "psx": System((".chd", ".pbp"), ("redump/Sony - PlayStation.dat",), chd=("createcd",)),
     "wiiu": System((".wua",)),
 }
