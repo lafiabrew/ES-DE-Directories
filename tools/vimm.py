@@ -23,6 +23,7 @@ import string
 import subprocess
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -187,6 +188,62 @@ def find_names(wanted):
                 if left.get(number) == folder:
                     del left[number]
                     yield number, " ".join(html.unescape(re.sub(r"<[^>]+>", "", name)).split())
+
+
+class Found(NamedTuple):
+    """One line of the site's search results."""
+
+    number: str
+    title: str
+    regions: tuple
+    version: str
+    label: str  # Such as Prototype or Demo. Empty for a normal release.
+
+    def __str__(self):
+        return f"{PAGE}{self.number}  {self.title} ({', '.join(self.regions)}) {self.version} {self.label}".rstrip()
+
+
+def plain(text):
+    return "".join(letter for letter in unicodedata.normalize("NFKD", text) if not unicodedata.combining(letter))
+
+
+def words(title):
+    """A title's words in any order, because "Legend of Zelda, The - X" and "The Legend of Zelda: X" are the same game."""
+    return sorted(re.findall(r"\w+", plain(title).lower().replace("'", "")))
+
+
+def search(console, title):
+    """What the site's own search finds. It finds nothing if there's a loose hyphen, or The in another place."""
+    asked = " ".join(word for word in re.findall(r"[\w'&.]+", plain(title)) if word.lower() != "the")
+    page = list_page(f"{PAGE}?{urllib.parse.urlencode({'p': 'list', 'system': console, 'q': asked})}")
+    if "turnstile-form" in page:
+        raise Stuck("the site wants to check for a person first, so try again later")
+    found = []
+    for row in re.findall(r"<tr>(.*?)</tr>", page, re.S):
+        link = re.search(r'<a\b[^>]*href\s*=\s*"?/vault/(\d+)"?[^>]*>(.*?)</a>', row, re.S)
+        cells = [html.unescape(re.sub(r"<[^>]+>", "", cell)).strip() for cell in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)]
+        if link and len(cells) > 2:
+            label = re.search(r'class="redBorder"[^>]*title="([^"]*)"', row)
+            found.append(Found(link[1], " ".join(html.unescape(re.sub(r"<[^>]+>", "", link[2])).split()),
+                               tuple(re.findall(r'class="flag" title="([^"]+)"', row)), cells[2], label[1] if label else ""))
+    return found
+
+
+def is_same(name, found):
+    """Whether a page is certainly the game with this official name: the same title, regions and version, and a normal release."""
+    title, *tags = re.split(r"\s*\(", name.replace(")", ""))
+    regions, *rest = tags or [""]
+    version = "1.0"
+    for tag in rest:
+        if number := re.fullmatch(r"Rev (\d+)", tag):
+            version = f"1.{number[1]}"
+        elif number := re.fullmatch(r"v(\d+\.\d+)", tag):
+            version = number[1]
+        elif not re.fullmatch(r"[A-Z][a-z](,[A-Z][a-z])*", tag):  # Languages say nothing new. A disc, hack or translation does.
+            return False
+    numbers = [re.fullmatch(r"(\d+)\.(\d+)", text) for text in (version, found.version)]
+    return (not found.label and words(title) == words(found.title) and {*regions.split(", ")} == {*found.regions}
+            and all(numbers) and len({(number[1], number[2].rstrip("0")) for number in numbers}) == 1)
 
 
 def has_add_on(profile):
@@ -454,6 +511,53 @@ def add_names(queue, root):
     return 1 if problem else 0
 
 
+def find(queue, root, text):
+    """Search the site for games by their file names, and add the pages that are certain."""
+    games = [game.strip() for game in re.split(r"[;\n]", text) if game.strip()]
+    if not games:
+        print('Say which games, with their folder: make find GAMES="gc/Pikmin (USA); psp/Patapon (USA)"')
+        return 1
+    added = unsure = 0
+    for game in games:
+        folder, _, name = game.replace("\\", "/").rpartition("/")
+        folder, name = folder.rpartition("/")[2], re.sub(r"\.(7z|[A-Za-z]\w{1,3})$", "", name)
+        consoles = [console for console, its in FOLDERS.items() if its == folder or {its, folder} == {"gb", "gbc"}]
+        if not consoles or not words(name):
+            print(f"  unsure   {game}  (write its folder first, such as gc/{name or 'Pikmin (USA)'})")
+            unsure += 1
+            continue
+        results = []
+        try:
+            for console in consoles:
+                time.sleep(PAUSE)
+                results += search(console, name.split(" (")[0])
+        except (Stuck, OSError) as error:
+            print(f"  Stopped at {game}: {error}. Added {added}.")
+            return 1
+        same = [found for found in results if is_same(name, found)]
+        if len(same) != 1:
+            unsure += 1
+            print(f"  unsure   {folder}/{name}  ({'pick one yourself, with make queue URLS=...' if results else 'the site finds nothing by that name'})")
+            for found in results[:10]:
+                print(f"             {found}")
+            if len(results) > 10:
+                print(f"             and {len(results) - 10} more")
+            continue
+        number = same[0].number
+        if number in queue.done():
+            print(f"  before   {folder}/{name}  (downloaded before. To get it again, delete its # done line in {LIST}: {PAGE}{number})")
+        elif number in {item.number for item in queue.waiting()}:
+            print(f"  listed   {folder}/{name}  {PAGE}{number}")
+        else:
+            queue.save([*queue.lines(), Item(number, folder, name=name)])
+            added += 1
+            print(f"  added    {folder}/{name}  {PAGE}{number}", flush=True)
+        if there := [path.name for path in (root / folder).glob("*") if path.stem == name]:
+            print(f"             {there[0]} is still in {folder}. Move it away before make {folder}, or the new one is kept beside it, unopened")
+    print(f"Added {added} to {LIST}. {unsure} unsure." + (" Next: make download" if added else ""))
+    return 1 if unsure else 0
+
+
 def download_one(queue, root, inbox, item, filled):
     """Open one page and put its download in place. Returns whether that worked."""
     before, resumed = archives_in(inbox), bool(item.opened)
@@ -532,12 +636,15 @@ def main(args=None, root=ROOT):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("queue", help="add pages from $URLS or the command line, and show the list").add_argument("urls", nargs="*")
+    commands.add_parser("find", help="search for the games in $GAMES by file name, and add the certain ones").add_argument("games", nargs="*")
     commands.add_parser("titles", help="write each game's name after its link")
     commands.add_parser("download", help="open each page, and put its download in the right folder")
     options = parser.parse_args(args)
     queue = Queue(root)
     if options.command == "queue":
         return show(queue, root, " ".join([*options.urls, os.environ.get("URLS", "")]))
+    if options.command == "find":
+        return find(queue, root, ";".join([*options.games, os.environ.get("GAMES", "")]))
     if options.command == "titles":
         return add_names(queue, root)
     discs.WORK.mkdir(parents=True, exist_ok=True)

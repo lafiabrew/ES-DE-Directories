@@ -160,6 +160,18 @@ The add-on only runs on Vimm's game pages, only clicks on pages that `make downl
 
 **Is a console not recognised?** Write its folder after the link: `https://vimm.net/vault/23755 psp`.
 
+### Find a page by its game's name
+
+Do you have a game's name, but not its link? For example, because your copy is damaged:
+
+```bash
+make find GAMES="gc/Pikmin (USA); psp/Patapon (USA)"
+```
+
+Write the folder, then the file's name. Put `;` between games. A page is only added to `downloads.txt` if its title, regions and version are all the same. Otherwise you see what the site found, and add the right one with `make queue`. Demos, prototypes, hacks and single discs of a set are never added by themselves.
+
+**Replacing a damaged game?** The tools never replace a game that's already there. Move the old one out of its folder first, and keep it until the new one works.
+
 ## Let it run by itself
 
 `make auto` works through `downloads.txt` in the background. **It also handles every archive you put in the folders yourself**, so run `make status` first. Each game is made ready and copied to the handheld while the next one downloads, and **archives are deleted** just as with `make psp`. If the handheld is connected, it backs up your saves first.

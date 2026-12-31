@@ -4,10 +4,10 @@
 SYSTEMS := $(shell python3 -B tools/systems.py)
 MAKEFLAGS += --keep-going --no-print-directory
 
-export URLS DOWNLOADS LEAVE COPY PATCH HOURS OFF CARD
+export URLS DOWNLOADS LEAVE COPY PATCH HOURS OFF CARD GAMES
 TO ?=
 
-.PHONY: help queue titles download status gaps names rename undo bios achievements compare sync pull space saves restore cards backup health playlists doubles originals apps doctor patch stats report startup auto progress stop plugins test $(SYSTEMS)
+.PHONY: help queue find titles download status gaps names rename undo bios achievements compare sync pull space saves restore cards backup health playlists doubles originals apps doctor patch stats report startup auto progress stop plugins test $(SYSTEMS)
 
 help: ## List these commands
 	@awk -F ':.*## ' '/^[a-z0-9]+:.*## / { printf "  make %-13s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -16,6 +16,9 @@ help: ## List these commands
 
 queue: ## List the Vimm pages to download. To add some: make queue URLS="..."
 	@python3 -B tools/vimm.py queue
+
+find: ## Search Vimm for games by file name, and add them: make find GAMES="gc/Pikmin (USA)"
+	@python3 -B tools/vimm.py find
 
 titles: ## Write each game's name after its link in downloads.txt
 	@python3 -B tools/vimm.py titles

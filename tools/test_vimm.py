@@ -110,6 +110,49 @@ class QueueTest(Case):
         self.assertIn("try again later", output)
 
 
+class FindTest(Case):
+    def row(self, number, title, regions=("USA",), version="1.0", label=""):
+        flags = "".join(f'<img class="flag" title="{region}">' for region in regions)
+        label = label and f'&nbsp; <b class="redBorder" style="x" title="{label}">{label[0]}</b>'
+        return f'<tr><td style="x"><a href="/vault/{number}" onmouseover="x(this)">{title}</a>{label}</td><td>{flags}</td><td>{version}</td><td>en</td></tr>'
+
+    def find(self, games, *rows):
+        with mock.patch.object(vimm, "list_page", return_value="<table>" + "".join(rows)) as self.read:
+            return self.run_tool("find", games)
+
+    def test_only_the_same_release_is_added(self):
+        code, output = self.find("psp/Tale of X, The - Bob's Day (USA, Canada) (En,Fr).chd", self.row(1, "Cheats for The Tale of X: Bob&#039;s Day"),
+                                 self.row(2, "Tale of X, The: Bob&#039;s Day", ("Europe",)), self.row(3, "Tale of X, The: Bob&#039;s Day", ("USA", "Canada")),
+                                 self.row(4, "Tale of X, The: Bob&#039;s Day", ("USA", "Canada"), label="Prototype"))
+        self.assertEqual((code, self.list.read_text()), (0, f"{vimm.PAGE}3 psp # Tale of X, The - Bob's Day (USA, Canada) (En,Fr)\n"), output)
+        self.assertIn("q=Tale+of+X+Bob%27s+Day", self.read.mock_calls[0].args[0])
+        self.assertIn("listed", self.find("psp/Tale of X, The - Bob's Day (USA, Canada)", self.row(3, "Tale of X, The: Bob&#039;s Day", ("USA", "Canada")))[1])
+
+    def test_the_version_has_to_match(self):
+        for tag, version, same in (("", "1.0", True), ("", "1.1", False), (" (Rev 1)", "1.1", True), (" (Rev 1)", "1.01", False), (" (Rev 1)", "1.0", False),
+                                   (" (v2.00)", "2.0", True), (" (v2.01)", "2.1", False), ("", "2002-08-25", False), (" (Hack)", "1.0", False), (" (Disc 1)", "1.0", False)):
+            with self.subTest(tag=tag, version=version):
+                self.assertEqual(vimm.is_same(f"Game (USA){tag}", vimm.Found("1", "Game", ("USA",), version, "")), same)
+
+    def test_what_is_unsure_is_shown_and_not_added(self):
+        code, output = self.find("psp/Game; Game (USA); ps2/Gone (USA)", self.row(1, "Game"), self.row(2, "Game", label="Demo"))
+        self.assertEqual((code, self.list.exists()), (1, False), output)
+        self.assertIn(f"{vimm.PAGE}2  Game (USA) 1.0 Demo", output)
+        self.assertIn("write its folder first", output)
+
+    def test_a_game_that_was_downloaded_or_is_still_here_is_mentioned(self):
+        self.list.write_text(f"# done 2026-12-28 {PSP} psp Game (USA).7z\n")
+        (self.root / "psp/Game (USA).chd").touch()
+        _, output = self.find("psp/Game (USA).chd", self.row(23755, "Game"))
+        self.assertIn("downloaded before", output)
+        self.assertIn("Game (USA).chd is still in psp", output)
+        self.assertEqual(self.list.read_text(), f"# done 2026-12-28 {PSP} psp Game (USA).7z\n")
+
+    def test_it_stops_at_a_check_for_a_person(self):
+        code, output = self.find("psp/A (USA); psp/B (USA)", '<form id="turnstile-form">')
+        self.assertEqual((code, self.read.call_count), (1, 1), output)
+
+
 class DownloadTest(Case):
     def test_each_download_goes_to_its_console_and_is_not_asked_for_again(self):
         self.list.write_text(f"{PSP}\n{PS2}\n")

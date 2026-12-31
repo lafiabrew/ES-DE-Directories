@@ -105,6 +105,7 @@ Click a group to open it. `make` lists them all in your terminal.
 | Command | What it does | Changes files? |
 |---|---|---|
 | `make queue` | Lists the [Vimm pages](docs/guide.md#download-from-a-list) you want to download, and adds the ones in `URLS="..."` | Only `downloads.txt` |
+| `make find` | Searches Vimm for the games in `GAMES="gc/Pikmin (USA)"`, and adds the pages that are [certainly the same release](docs/guide.md#find-a-page-by-its-games-name) | Only `downloads.txt` |
 | `make titles` | Writes each game's name after its link, from Vimm's public lists | Only `downloads.txt` |
 | `make download` | Opens those pages one by one, and puts each download in its console's folder | Moves the downloads |
 | `make auto` | Does it all [in the background](docs/guide.md#let-it-run-by-itself): downloads the list, gets every game ready, and copies it to the handheld | **Yes** |

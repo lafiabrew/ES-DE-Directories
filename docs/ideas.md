@@ -18,8 +18,6 @@ These aren't new tools. Each needs somebody with the game or the drive.
 | One GameCube, Wii, Dreamcast, Saturn, Sega CD and 3DS game, and a PS2 game from a CD | It starts, saves and loads on the handheld |
 | One NES, SNES, Nintendo 64, DS, Genesis, Master System and Game Gear game | It starts, saves and loads. We had none here |
 | `make sync CARD=1` with a real microSD card | Checksums match, nothing is replaced, and a copy that was cut off carries on |
-| `make apps` on a real handheld | It names the right apps |
-| The warning in `make saves` about emulators without saves | It names the right apps on a real handheld |
 | The drive check on a real exFAT drive | `make doctor` and `make backup` say so, and leave nothing behind |
 | `make backup` and `make health` on a real library | A second run finds everything there and nothing damaged |
 | `make restore` on a save you can miss | The emulator loads it |
