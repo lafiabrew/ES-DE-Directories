@@ -77,6 +77,7 @@ Click a group to open it. `make` lists them all in your terminal.
 | `make names` | Shows each game's official name, going by its contents | No |
 | `make bios` | Checks the BIOS files your games need | No |
 | `make achievements` | Shows which games have achievements on RetroAchievements. Asks for your key the first time | No |
+| `make games` | Keeps a database of your games: Vimm page, download date, checksum, official name and achievements. `FIND=zelda` looks one up, `HASH=1` reads each new game in full | No |
 | `make stats` | Shows what landed per hour, download speeds, what's left, and how big your library is | No |
 | `make report` | Sums up what was downloaded and what needs a look. `HOURS=48` looks further back | No |
 | `make doctor` | Checks that everything the tools need is in place, and says how to fix what isn't | No |

@@ -4,10 +4,10 @@
 SYSTEMS := $(shell python3 -B tools/systems.py)
 MAKEFLAGS += --keep-going --no-print-directory
 
-export URLS DOWNLOADS LEAVE COPY PATCH HOURS OFF CARD GAMES MINIMIZED
+export URLS DOWNLOADS LEAVE COPY PATCH HOURS OFF CARD GAMES MINIMIZED HASH FIND
 TO ?=
 
-.PHONY: help setup queue find wanted titles download status gaps names rename undo bios achievements compare sync pull space saves restore cards backup health playlists doubles originals apps doctor patch stats report startup auto progress stop plugins test $(SYSTEMS)
+.PHONY: help setup queue find wanted titles download status gaps names rename undo bios achievements compare sync pull space saves restore cards backup health playlists doubles originals apps games doctor patch stats report startup auto progress stop plugins test $(SYSTEMS)
 
 help: ## List these commands
 	@awk -F ':.*## ' '/^[a-z0-9]+:.*## / { printf "  make %-13s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -112,6 +112,9 @@ doctor: ## Check that everything these tools need is in place, and how to fix wh
 
 patch: ## Apply a hack or translation to a copy: make patch GAME="gba/Game.gba" PATCH="/path/to/Hack.bps"
 	@python3 -B tools/patch.py --game "$$GAME" --patch "$$PATCH"
+
+games: ## Keep a database of your games: checksum, page, download date. FIND=zelda looks one up, HASH=1 reads them in full
+	@python3 -B tools/games.py
 
 stats: ## Show what landed per hour, download speeds, and how big your library is. Changes nothing
 	@python3 -B tools/stats.py

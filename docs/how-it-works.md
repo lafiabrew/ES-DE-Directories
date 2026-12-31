@@ -82,6 +82,7 @@ flowchart TD
 | [sets.py](../tools/sets.py) | Several discs, several versions | `make playlists`, `make doubles` |
 | [vimm.py](../tools/vimm.py), [browser/](../tools/browser) | The download list, and the add-on that clicks Download | `make queue`, `make download` |
 | [auto.py](../tools/auto.py) | All of it in the background | `make auto`, `make progress`, `make stop` |
+| [games.py](../tools/games.py), [database.py](../tools/database.py) | Keep `.games.db`, from the list, the logs and the games themselves | `make games` |
 | [stats.py](../tools/stats.py) | Reads `.downloads.jsonl`, the list and the folders | `make stats` |
 | [report.py](../tools/report.py) | Reads the list and `auto.log` | `make report` |
 | [startup.py](../tools/startup.py) | Writes `ROM queue.cmd` in the Windows Startup folder, which runs `auto.py hold` | `make startup` |
@@ -126,6 +127,7 @@ flowchart TD
 |---|---|
 | `downloads.txt` | The download list, and what's done |
 | `.checksums.json` | Checksums for `make health`, and where `make backup` goes |
+| `.games.db` | What `make games` knows about each game. See [the database](#the-games-database) |
 | `.downloads.jsonl` | The size and duration of every download, one per line, for `make stats` |
 | `.handheld-folder.txt` | The microSD card you chose with `make sync CARD=1`. Without it, built-in storage is used |
 | `.renames.jsonl` | Every `make rename`, one run per line, for `make undo`. Delete it and old names can't be put back |
@@ -137,6 +139,26 @@ flowchart TD
 | `~/.cache/rom-nodtool` | The downloaded `nodtool`, for `.ciso` discs |
 
 The two folders beside yours are named after it, so a folder called `Games` gets `Games saves`. None of this is in git.
+
+## The games database
+
+`.games.db` is an SQLite file that any SQLite program can open. **It only holds notes.** If you delete it, `make games`, `make names` and `make achievements` fill it again. Only two things are lost: when each game was first seen or went missing, and the page of a game you renamed by hand.
+
+```mermaid
+flowchart LR
+    list["<b>downloads.txt</b><br/>page and date"] --> db[("<b>.games.db</b>")]
+    log["<b>.downloads.jsonl</b><br/>size and duration"] --> db
+    health["<b>make games HASH=1</b><br/><b>make health</b><br/>checksum"] --> db
+    names["<b>make names</b><br/>official name"] --> db
+    ra["<b>make achievements</b><br/>set and points"] --> db
+```
+
+- **The view `games` has everything together**, such as `SELECT name, url, downloaded FROM games WHERE system = 'ps2'`.
+- **The checksum is of the file you have**, such as a `.chd`. It isn't the disc's checksum in the official lists.
+- **The page goes by the name**, because the archive is gone once a game is ready. It follows `make rename`, and any rename after the first `make games`. If two pages fit, it stays unknown.
+- **New contents clear what was known.** If a file's size or date changes, its checksum, official name, achievements and page are emptied, unless a newer download explains it.
+- **`make names` and `make achievements` only add to games that are in the database already.** Run `make games` first, and after adding games. They tell you if any were left out.
+- **Your RetroAchievements key isn't in it.** That stays in `~/.config/rom-tools`, where only you can read it.
 
 ## The download list
 

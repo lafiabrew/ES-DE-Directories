@@ -196,6 +196,7 @@ It only picks a release that RetroAchievements lists for that game, and prefers 
 - **`make progress`** shows the time, what landed lately, the speed and roughly when it will be finished. **`make stop`** stops it, and the next `make auto` carries on.
 - **After a restart of your PC**, run `make auto` again, or let `make startup` do that whenever you log in. It only starts if there's something left on the download list.
 - **`make stats`** shows what landed in each of the last 24 hours, the usual speed for each hour, how much is left, and the size of your library.
+- **`make games FIND=zelda`** shows where a game came from, when you downloaded it, and what else is known about it.
 - **`make report`** sums up what was downloaded and what went wrong, such as after a night. The problems are only those since the last `make auto`.
 - **It stops after three pages in a row without a download**, because then something is wrong with the site.
 

@@ -25,6 +25,7 @@ import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import database
 from discs import program
 from isos import SECTOR, disc_data, disc_length
 from roms import count
@@ -372,6 +373,7 @@ def check_folder(system):
         return []
     with ThreadPoolExecutor(6) as pool:
         results = list(pool.map(lambda path: read_game(system, path, official), readable))
+    database.note(ROOT, {path: {"official": certain} for path, (seen, certain, _, problem) in zip(readable, results) if not problem and path.exists() and version(path) == seen})
 
     print(f"{system}: {count(len(readable), 'game')} checked")
     renames = report(readable, results, files)

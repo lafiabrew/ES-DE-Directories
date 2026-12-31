@@ -23,6 +23,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+import database
 from names import Problem, explain
 from sync import ready_games
 from systems import ROOT
@@ -133,12 +134,15 @@ def check(name, console, games, hasher, sets):
     sets = [game for game in sets if "[Subset" not in game["Title"]]
     by_hash = {value.lower(): game for game in sets for value in game.get("Hashes") or []}
     by_title = {simplify(title): game for game in sets for title in game["Title"].split(" | ")}
-    lines, found = [], 0
+    lines, found, facts = [], 0, {}
     for path in games:
         same_title = by_title.get(simplify(path.stem))
         mark = None if path.suffix.lower() in UNREADABLE else fingerprint(hasher, console, path)
+        if mark:
+            facts[path] = {"achievements_id": None, "achievements": None, "points": None}
         if game := by_hash.get(mark):
             found += 1
+            facts[path] = {"achievements_id": game["ID"], "achievements": game["NumAchievements"], "points": game["Points"]}
             lines.append(f"  yes      {path.name}: {game['NumAchievements']} achievements, {game['Points']} points")
         elif mark is None:
             hint = "There is a set with this title" if same_title else "No set with this title"
@@ -147,6 +151,8 @@ def check(name, console, games, hasher, sets):
             lines.append(f"  other    {path.name}: has a set, but not for this release. See https://retroachievements.org/game/{same_title['ID']}/hashes")
         else:
             lines.append(f"  no       {path.name}")
+    if games:
+        database.note(games[0].parent.parent, facts)
     order = ("yes", "other", "unsure", "no")
     label = f"{name}, {'Game Boy' if console == GAME_BOY['.gb'] else 'Game Boy Color'} games" if console != CONSOLES[name] else name
     print(f"{label}: {found} of {len(games)} ready for achievements")
