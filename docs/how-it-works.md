@@ -2,23 +2,65 @@
 
 For whoever wants to trust these tools, or change them. To use them, read [the guide](guide.md). For facts about formats and emulators, read [the notes](notes.md).
 
-Everything is plain Python with no packages to install. The [Makefile](../Makefile) only gives each command a short name.
+**To decide whether to trust them:** [The path of a game](#the-path-of-a-game) · [What happens to an original](#what-happens-to-an-original) · [How a disc is proven](#how-a-disc-is-proven) · [Promises](#promises-and-where-theyre-kept) · [Known limits](#known-limits) · [What isn't proven yet](#what-isnt-proven-yet)
+
+**To change them:** [What each file does](#what-each-file-does) · [Where things are kept](#where-things-are-kept) · [The background job](#the-background-job) · [Add a console](#add-a-console) · [Tests](#tests)
+
+Everything is plain Python with no packages to install. The one program it fetches by itself is RAHasher, for `make achievements`, with a fixed checksum. The [Makefile](../Makefile) only gives each command a short name.
 
 ## The path of a game
 
-```
-downloads.txt ─ vimm.py ─> psp/Game.7z ─ roms.py ─> psp/Game.chd ─ sync.py ─> /sdcard/ROMs/psp/Game.chd
-                                            │                    └ library.py ─> a second drive
-                                            └ archives.py opens it, discs.py shrinks it, files.py saves it
+```mermaid
+flowchart LR
+    list["downloads.txt"] -->|vimm.py| archive["psp/Game.7z"]
+    archive -->|roms.py| game["psp/Game.chd"]
+    game -->|sync.py| device["/sdcard/ROMs/psp/Game.chd"]
+    game -->|library.py| second["A second drive"]
+    archives["archives.py<br/>opens it"] -.-> archive
+    discs["discs.py shrinks it<br/>files.py saves it"] -.-> game
 ```
 
 `auto.py` runs these same tools one after the other. It has no way of its own to handle a game.
+
+## What happens to an original
+
+```mermaid
+flowchart TD
+    original["An archive or .iso"] --> safe{"Can it be read,<br/>and is it a known<br/>kind of file?"}
+    safe -->|No| keep["<b>Kept</b> where it is,<br/>with the reason"]
+    safe -->|Yes| proof{"Is the result<br/>proven?"}
+    proof -->|No| keep
+    proof -->|Yes| extra{"Was it a loose .iso,<br/>or is there more<br/>in it than the game?"}
+    extra -->|Yes| aside["<b>Moved</b> to ROMs originals"]
+    extra -->|No| gone["<b>Deleted</b>"]
+```
+
+"More than the game" means a file in the archive that isn't text or a picture, such as a save or an `.sbi`, or data after the disc's end.
+
+## How a disc is proven
+
+| Source | Proof |
+|---|---|
+| A cartridge, `.wua` or Xbox `.iso` | The unpacked file is read back and compared |
+| `.iso` to `.chd` | The raw SHA-1 in the `.chd` header equals the disc's, and `chdman verify` agrees with that header |
+| `.cue` to `.chd` | `chdman extractcd` turns it back into tracks, and those are compared |
+| `.iso` to `.rvz` | `dolphin-tool verify` gives the same SHA-1 as the disc |
+
+**For a `.cue`, the disc's data is proven, but not every line of the sheet:**
+
+| | |
+|---|---|
+| Compared | Each track's type, `INDEX 00` and `INDEX 01`, and all track data |
+| Ignored, and not in the result | `FLAGS`, `CATALOG`, `ISRC`, `REM`, titles and names |
+| Refused, so the archive stays | `PREGAP`, `INDEX 02` and up, 2048-byte tracks, `.wav` tracks |
+
+**If you collect exact Redump sets, keep your own copy of the `.cue`.** The archive it came in is deleted. Subchannel data isn't read: an `.sbi`, which some protected European PSX games need, moves to `ROMs originals` with its archive, and `make sync` doesn't copy it.
 
 ## What each file does
 
 | File | Job | Command |
 |---|---|---|
-| [systems.py](../tools/systems.py) | The table of consoles. Everything else follows from it | |
+| [systems.py](../tools/systems.py) | The table of consoles. Achievements, playlists and Vimm's folders have small tables of their own | |
 | [roms.py](../tools/roms.py) | Gets a folder's games ready | `make status`, `make psp` and so on |
 | [archives.py](../tools/archives.py) | Opens `.zip` and `.7z`, and refuses any that can't be trusted | |
 | [discs.py](../tools/discs.py), [isos.py](../tools/isos.py) | Shrink discs, and prove that the result holds the identical disc | |
@@ -48,13 +90,23 @@ downloads.txt ─ vimm.py ─> psp/Game.7z ─ roms.py ─> psp/Game.chd ─ syn
 
 | Promise | How |
 |---|---|
-| A half-written file never looks finished | `files.place` writes to `.roms-*.part`, flushes it to disk, reads it back, and only then gives it its real name. On the handheld, `Handheld.add` does the same with `.sync-*.part` |
-| No file is replaced | On the PC the real name comes from a hard link, which fails if the name is taken. A plain rename wouldn't |
+| A half-written file never looks finished | `files.place` writes to `.roms-*.part`, flushes it to disk, reads it back, and only then gives it its real name. The reading may come from memory, so it proves the copy, not the drive: `make health` does that later. On the handheld, `Handheld.add` also uses a temporary name, `.sync-*.part`, and compares checksums, without a flush |
+| No file is replaced | On the PC the real name comes from a hard link, which fails if the name is taken. A plain rename wouldn't. `make rename`, `make undo` and the handheld look first and then rename, which leaves a tiny gap. `make restore` is the one that does replace files, after a backup and your `yes` |
 | An original goes last | `roms.remove` runs after the result was proven, and only if the original is still the same file it was at the start |
-| A shrunk disc is the same disc | `discs.py` compares it with the source's checksum. A `.cue` disc is turned back into tracks and compared, layout included |
+| A shrunk disc is the same disc | `discs.py` compares it with the source's checksum. [See how](#how-a-disc-is-proven) |
 | Anything unusual stays | `Keep` is the exception for "leave this alone, and say why". `Gap` is the kind that `make gaps` lists |
 
-This is why exFAT drives keep every original: they have no hard links.
+**This is why exFAT doesn't work:** it has no hard links, so a finished game can't get its name. `files.check_drive` tries a hard link first, so `make <folder>`, `make backup`, `make pull` and `make cards` stop before they do the work, and `make doctor` tells you too. We tried this by making hard links fail, not on a real exFAT drive.
+
+## Known limits
+
+- **Only the 14 folders in `SYSTEMS` count**, and only the files directly in them. `make sync` and `make backup` name other folders that have games. `make health` skips them without a word, and none of them mention files in subfolders of the 14.
+- **`make doctor` compares a backup by names and sizes**, which is quick. Only `make health` reads the files.
+- **`make health` knows a file by its name.** After a rename it starts fresh for that game, and `make backup` copies it again. A check that you stop starts over.
+- **`make saves` looks in [fixed folders](consoles.md#saves).** It names each emulator it knows and found nothing for. It can't tell when an app has some saves there and others elsewhere, or when the emulator isn't in its list.
+- **On plain Linux, `make auto` can't recognise downloads.** That takes Windows' note of where a file came from.
+- **`make sync` only writes to `/sdcard/ROMs`**, not to a microSD card.
+- **Work in progress needs room on the Linux drive:** for a disc in an archive, about the unpacked disc plus the result, and for a `.cue` the disc a second time.
 
 `make backup` and `make health` share a list of checksums. If a file's checksum changed while its size and date didn't, it's reported as damaged, and it isn't copied.
 
@@ -92,9 +144,35 @@ https://vimm.net/vault/7959 ps2 opened 2026-12-28T18:57:24   its page was opened
 
 ## The background job
 
-`make auto` holds a lock with its process number in it, so there's only ever one. It looks at the folders every 30 seconds, and tries again after 10 minutes if something failed, such as an unplugged handheld. `make stop` interrupts the tools it started and waits for them.
+```mermaid
+flowchart TD
+    start["make auto"] --> saves["Back up the saves"]
+    saves --> look["Look at the folders"]
+    downloads["Downloads arrive<br/>one at a time"] --> look
+    look -->|"a game is waiting"| ready["Get it ready<br/>and write playlists"]
+    ready --> sync["Copy to the handheld"]
+    sync --> more{"More to come?"}
+    more -->|"Yes, look again<br/>in 30 seconds"| look
+    more -->|No| finish["Tell you it's done"]
+```
 
-A tool that's already running keeps the code it started with. The background job starts most tools anew each time, so those pick up a change at once. `auto.py` and `vimm.py` need a `make stop` and `make auto`.
+`make auto` holds a lock with its process number in it, so there's only ever one. It looks at the folders every 30 seconds, and tries again after 10 minutes if something failed, such as an unplugged handheld. `make stop` interrupts the tools it started and waits for them, for up to a minute. Once the list is finished, it tries the handheld one last time and ends.
+
+**Not everything has a lock:**
+
+| Commands | Two at once? |
+|---|---|
+| `make auto` | Refused |
+| `make <folder>` | Refused, also while `make auto` is getting a game ready |
+| `make download` | Refused, also while `make auto` downloads |
+| `make pull` | Refused |
+| `make sync`, `make plugins` | Refused, also together, and while `make auto` is copying. `make auto` waits for its turn instead, for up to an hour |
+| `make backup`, `make health` | Refused, also together, because both rewrite `.checksums.json` |
+| `make restore`, `make saves` | **Not guarded** |
+
+The locks of `make pull`, `make backup` and `make health` are in the ROMs folder. The others are in `/var/tmp/rom-tools`, which a scratch copy of the tools shares. So `make stop` in a copy stops the real job.
+
+A tool that's already running keeps the code it started with. The background job starts most tools anew each time, so those pick up a change at once. `auto.py`, `vimm.py` and a new row in `systems.py` need a `make stop` and `make auto`.
 
 ## Add a console
 
@@ -105,7 +183,7 @@ A tool that's already running keeps the code it started with. The background job
    "snes": System((".sfc", ".smc"), ("no-intro/Nintendo - Super Nintendo Entertainment System.dat",)),
    ```
 
-   For discs, `chd` is the `chdman` command, `rvz` is for GameCube and Wii, `trim` leaves out extra data after the disc's end, and `cds` is for a DVD console that also had CDs. The Makefile picks the new folder up by itself.
+   For discs, `chd` is the `chdman` command, `rvz` is for GameCube and Wii, `trim` leaves out extra data after the disc's end, and `cds` is for a DVD console that also had CDs. The Makefile picks the new folder up by itself. If they apply, also add the console to `CONSOLES` in `achievements.py`, `PLAYLISTS` in `sets.py` and `FOLDERS` in `vimm.py`. Many cartridge files have a header or another byte order, and need a reader in `names.py` before their names match.
 3. Add a test, run `make test`, and try it on a copy.
 4. Play the result on the handheld before you trust it with more games.
 
@@ -113,7 +191,7 @@ A tool that's already running keeps the code it started with. The background job
 
 ## Tests
 
-`make test` runs everything in throwaway folders. The handheld, the browser and the internet are pretend, while `chdman`, 7-Zip and `dolphin-tool` are the real ones. Tests for a program you don't have are skipped, so look at the number of skipped tests.
+`make test` runs everything in throwaway folders. The handheld, the browser and the internet are pretend, while `chdman`, 7-Zip and `dolphin-tool` are the real ones. Tests for a program you don't have are skipped, so look at the number of skipped tests. GitHub doesn't install `dolphin-tool`, so the real `.rvz` test is always skipped there.
 
 GitHub runs the same tests on every push, from `.github/workflows/test.yml`. In a fork, Actions has to be turned on once.
 
@@ -121,7 +199,8 @@ GitHub runs the same tests on every push, from `.github/workflows/test.yml`. In 
 
 ## What isn't proven yet
 
-- Saturn, Sega CD, Dreamcast, GameCube and Wii discs, and PS2 games from a CD, haven't been played on the handheld after shrinking. Most of these were only tried with small made-up discs.
+- Several consoles haven't been played on the handheld after shrinking. [The table](consoles.md#which-app-plays-it) says which. Most of them were only tried with small made-up discs.
 - `make backup`, `make health` and `make doubles` have only run on test files.
 - `make restore` and `make startup` have only run in tests.
+- Real exFAT drives, and `chdman` versions other than the one we use, haven't been tried.
 - No 3DS game has been exported, fetched and played yet.

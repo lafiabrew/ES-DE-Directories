@@ -4,14 +4,15 @@ Neither command ever replaces or deletes a game. The checksums are kept in .chec
 """
 
 import argparse
+import datetime
 import json
 import shutil
 from pathlib import Path
 
-from files import Keep, place, read, sha1
+from files import Busy, Keep, check_drive, only_one, place, read, sha1
 from roms import count
 from saves import folder_for
-from sync import ready_games
+from sync import ready_games, unknown_folders
 from systems import ROOT, SYSTEMS
 
 RECORD = ".checksums.json"
@@ -24,10 +25,11 @@ class Record:
         self.path = root / RECORD
         data = json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
         self.files, self.backup = data.get("files", {}), data.get("backup")
+        self.finished = data.get("finished")  # When a backup last got everything across.
 
     def save(self):
         temp = self.path.with_name(f"{RECORD}.part")
-        temp.write_text(json.dumps({"backup": self.backup, "files": self.files}, indent=0), encoding="utf-8")
+        temp.write_text(json.dumps({"backup": self.backup, "finished": self.finished, "files": self.files}, indent=0), encoding="utf-8")
         temp.replace(self.path)
 
     def check(self, name, path):
@@ -48,12 +50,26 @@ def library(root):
     return files
 
 
+def not_backed_up(files, target):
+    """The names of files that the backup doesn't have, and of those that have another size there."""
+    missing, different = [], []
+    for name, path in files.items():
+        try:
+            if (target / name).stat().st_size != path.stat().st_size:
+                different.append(name)
+        except FileNotFoundError:
+            missing.append(name)
+    return missing, different
+
+
 def back_up(root, record, to):
     if to:
         if not Path(to).is_dir():
             print(f"There's no {to}. Is the drive plugged in?")
             return 1
-        record.backup = str(Path(to).resolve() / f"{root.name} backup")
+        chosen = str(Path(to).resolve() / f"{root.name} backup")
+        if chosen != record.backup or not Path(chosen).is_dir():  # A new drive can have the old one's letter.
+            record.backup, record.finished = chosen, None
     if not record.backup:
         print("Say where to, once: make backup TO=/mnt/d")
         return 1
@@ -61,6 +77,15 @@ def back_up(root, record, to):
     if not target.parent.is_dir():
         print(f"There's no {target.parent}. Is the drive plugged in?")
         return 1
+    if record.finished and not to and not target.is_dir():
+        print(f"The earlier backup isn't in {target} now. Is the drive connected? To start a new one there, use TO= again.")
+        return 1
+    try:
+        check_drive(target if target.is_dir() else target.parent)
+    except (Keep, OSError) as error:
+        print(f"Nothing was copied: {error}")
+        return 1
+    print("".join(f"{line}\n" for line in unknown_folders(root)), end="")
     files = library(root)
     missing = {name: path for name, path in files.items() if not (target / name).exists()}
     size = sum(path.stat().st_size for path in missing.values())
@@ -82,6 +107,8 @@ def back_up(root, record, to):
         except (Keep, OSError) as error:
             problems += 1
             print(f"  PROBLEM  {name}: {error}", flush=True)
+    if not problems:
+        record.finished = f"{datetime.datetime.now():%Y-%m-%d %H:%M}"
     record.save()
     differ = [name for name, path in files.items() if name not in missing and (target / name).stat().st_size != path.stat().st_size]
     for name in differ:
@@ -127,7 +154,17 @@ def main(args=None, root=ROOT):
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("backup").add_argument("to", nargs="?", default="")
     commands.add_parser("health")
-    options, record = parser.parse_args(args), Record(root)
+    options = parser.parse_args(args)
+    try:
+        with only_one(root / ".checksums.lock"):  # Both commands keep the same list of checksums.
+            return run(options, root)
+    except Busy:
+        print("Another make backup or make health is still running. Try again when it's done.")
+        return 1
+
+
+def run(options, root):
+    record = Record(root)
     try:
         return back_up(root, record, options.to) if options.command == "backup" else check_health(root, record)
     except KeyboardInterrupt:

@@ -1,8 +1,11 @@
 """Careful file handling, shared by the tools."""
 
+import contextlib
+import fcntl
 import hashlib
 import os
 import secrets
+import time
 
 CHUNK = 1024 * 1024
 
@@ -13,6 +16,30 @@ class Keep(Exception):
 
 class Gap(Keep):
     """Something these tools can't do yet. `make gaps` lists these for whoever teaches them."""
+
+
+class Busy(Exception):
+    """An earlier run is still working."""
+
+
+@contextlib.contextmanager
+def only_one(path, wait=0):
+    """Hold a lock, so that only one run at a time does something. If another has it for longer than `wait` seconds, raise Busy."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w") as lock:
+        until, told = time.monotonic() + wait, False
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= until:
+                    raise Busy from None
+                if not told:
+                    print("Waiting for another run to finish.", flush=True)
+                    told = True
+                time.sleep(min(1, wait))
+        yield
 
 
 def read(path):
@@ -52,6 +79,23 @@ def place(chunks, target, is_right):
             raise Keep(f"{target.name} appeared while this was running") from None
     finally:
         temp.unlink(missing_ok=True)
+
+
+def check_drive(folder):
+    """Raise Keep if files can't get their final name here, which `place` would only find out after all the work."""
+    temp = folder / f".roms-{secrets.token_hex(8)}.part"
+    twin = temp.with_name(f"{temp.name}.link.part")
+    try:
+        temp.touch(exist_ok=False)
+        try:
+            os.link(temp, twin)
+        except OSError as error:
+            raise Keep(f"no file could be finished in {folder}, because making a hard link there failed ({error.strerror}). "
+                       "exFAT drives can't do that. Use an NTFS or Linux drive") from None
+    finally:
+        for path in (twin, temp):
+            with contextlib.suppress(OSError):  # A virus scanner can have it open. What stays behind is empty.
+                path.unlink()
 
 
 def originals(root):

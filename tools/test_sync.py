@@ -49,9 +49,9 @@ class SyncTest(unittest.TestCase):
         self.game.write_bytes(b"game" * 1000)
         (self.root / "bios/gba_bios.bin").write_bytes(b"bios")
         environment = {"PATH": f"{programs}:{os.environ['PATH']}", "PHONE": str(self.phone), "ATTACHED": "THOR\tdevice", "DAMAGE": "", "APPEARS": ""}
-        patch = mock.patch.dict(os.environ, environment)
-        patch.start()
-        self.addCleanup(patch.stop)
+        for patch in (mock.patch.dict(os.environ, environment), mock.patch.object(sync.discs, "WORK", Path(scratch.name, "work"))):
+            patch.start()
+            self.addCleanup(patch.stop)
 
     def add_more_bios_files(self):
         for number in range(3):
@@ -163,6 +163,20 @@ class SyncTest(unittest.TestCase):
         code, output = self.run_tool("sync")
         self.assertEqual((code, set(self.on_phone())), (0, {"gba/old name.gba", "gba/another game.gba", "bios/gba_bios.bin"}), output)
         self.assertIn("the handheld has it as old name.gba", output)
+
+    def test_folders_that_are_skipped_are_named(self):
+        (self.root / "snes").mkdir()
+        for name in ("systeminfo.txt", "a.sfc"):
+            (self.root / "snes" / name).write_text("x")
+        for command in ("compare", "sync"):
+            self.assertIn("handle it yet: snes", self.run_tool(command)[1])
+
+    def test_pull_does_not_start_on_a_drive_without_hard_links(self):
+        self.add_to_phone("gba/New.gba", b"new")
+        with mock.patch.object(os, "link", side_effect=PermissionError(1, "no")), mock.patch.object(sync, "fetch") as fetch:
+            code, output = self.run_tool("pull")
+        self.assertEqual((code, fetch.called), (1, False))
+        self.assertIn("exFAT", output)
 
     def test_stops_when_the_handheld_is_unplugged(self):
         with mock.patch("time.sleep"):

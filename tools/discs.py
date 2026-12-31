@@ -8,7 +8,7 @@ import zlib
 from pathlib import Path
 
 from archives import DAMAGED, matches
-from files import CHUNK, Gap, Keep, place, read, sha1
+from files import CHUNK, Busy, Gap, Keep, place, read, sha1
 from isos import disc_data, disc_length, second_layer
 
 WORK = Path("/var/tmp/rom-tools")  # On the Linux drive: chdman is ten times slower on the Windows drive.
@@ -22,10 +22,6 @@ GC_SIZES, WII_SIZES = (1_459_978_240,), (4_699_979_776, 8_511_160_320)
 def program(name):
     """Find a program. Ubuntu keeps Dolphin's with the games, which isn't always searched."""
     return shutil.which(name) or shutil.which(name, path="/usr/games")
-
-
-class Busy(Exception):
-    """An earlier run is still working."""
 
 
 class Workspace:

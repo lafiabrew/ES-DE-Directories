@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 import plugins
+import sync
 from test_sync import ADB
 
 MAPPED = "[ControlMapping]\nRightAn.Up = 10-4029\nRightAn.Down = 10-4028\nRightAn.Left = 10-4023\nRightAn.Right = 10-4022\n"
@@ -39,7 +40,8 @@ class PluginsTest(unittest.TestCase):
         known = (plugins.Plugin("one", "Game One", page, {name: sums[name] for name in ("one.prx", "plugin.ini")}),
                  plugins.Plugin("two", "Game Two", page, {"two.zip": sums["two.zip"]}))
         environment = {"PATH": f"{programs}:{os.environ['PATH']}", "PHONE": str(self.phone), "ATTACHED": "THOR\tdevice", "DAMAGE": "", "APPEARS": ""}
-        for patch in (mock.patch.dict(os.environ, environment), mock.patch.object(plugins, "PLUGINS", known)):
+        for patch in (mock.patch.dict(os.environ, environment), mock.patch.object(plugins, "PLUGINS", known),
+                      mock.patch.object(sync.discs, "WORK", self.phone.parent / "work")):
             patch.start()
             self.addCleanup(patch.stop)
 

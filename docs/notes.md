@@ -1,5 +1,7 @@
 # What we learned
 
+**You don't need this page to play.** It's for looking things up, once you want to know why. [The guide](guide.md) has the steps, and [Consoles and apps](consoles.md) says what plays what.
+
 Notes from moving games off a PSP and a 3DS and tidying them for ES-DE, in December 2026. The tools were Windows 11 with WSL, and the target an Android handheld.
 
 ## Reading a memory card from WSL

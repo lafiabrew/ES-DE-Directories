@@ -15,7 +15,7 @@ from pathlib import Path
 import discs
 import gaps
 from archives import ARCHIVES, DAMAGED, matches, open_archive
-from files import Keep, originals, place, read, set_aside, version
+from files import Keep, check_drive, originals, place, read, set_aside, version
 from systems import ROOT, SYSTEMS
 
 # What each system can need, and the Ubuntu package it comes in.
@@ -212,6 +212,12 @@ def get_ready(name, root):
     try:
         with discs.Workspace() as work:
             work.root = root
+            try:
+                if folder.waiting:
+                    check_drive(folder.path)
+            except (Keep, OSError) as error:
+                print(f"Nothing was changed: {explain(error)}")
+                return 1
             return 1 if folder.go(work) else 0
     except discs.Busy:
         print("An earlier run is still finishing. Try again in a minute.")

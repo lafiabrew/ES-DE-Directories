@@ -46,6 +46,7 @@ class UndoTest(unittest.TestCase):
             code, output = self.run_tool(**how)
             self.assertEqual((code, self.files()), (0, ["gba/Cats.gba"]), output)
             self.assertIn("Nothing changed", output)
+            self.assertIn("`make sync`\nleaves those alone", output)
 
     def test_one_game_can_be_picked_by_part_of_its_name(self):
         names.record([("gba", "a.gba", "Cats.gba"), ("gba", "b.gba", "Dogs.gba")], self.root)

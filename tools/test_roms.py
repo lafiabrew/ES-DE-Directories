@@ -326,7 +326,8 @@ class ZipTest(Case):
                 raise PermissionError(13, "Permission denied")
             real_unlink(target, *args, **kwargs)
 
-        with mock.patch.object(Path, "unlink", windows_has_the_first_temp_file_open):
+        # Without the check of the drive, the first temp file is the one of a game.
+        with mock.patch.object(Path, "unlink", windows_has_the_first_temp_file_open), mock.patch.object(roms, "check_drive"):
             code, output = self.run_tool("ready", "gba")
         self.assertEqual(code, 1, output)
         self.assertNotIn("b.zip", self.files())

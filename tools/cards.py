@@ -11,7 +11,7 @@ import secrets
 import shutil
 import subprocess
 
-from files import read, sha1
+from files import Keep, check_drive, read, sha1
 from roms import count
 from saves import contents, folder_for
 from systems import ROOT
@@ -99,6 +99,7 @@ def fetch_games(drive, root):
     """Copy exported games to n3ds. Returns how many failed."""
     folder, failed = root / "n3ds", 0
     folder.mkdir(exist_ok=True)
+    check_drive(root)
     here = {path.name.casefold() for path in folder.iterdir()}
     exports = powershell(UTF8 + f"Get-Item -Path {','.join(quote(f'{drive}/{pattern}') for pattern in EXPORTS)} -ErrorAction SilentlyContinue | ForEach-Object Name").splitlines()
     for name in exports:
@@ -142,7 +143,7 @@ def main(args=None, root=ROOT):
             back_up(kind, drive, root, datetime.datetime.now())
             if kind == "3DS":
                 failed += fetch_games(drive, root)
-        except (OSError, subprocess.SubprocessError) as error:
+        except (Keep, OSError, subprocess.SubprocessError) as error:
             failed += 1
             print(f"{kind} card: {error}")
     return 1 if failed else 0

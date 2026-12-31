@@ -20,7 +20,9 @@ import tempfile
 import time
 from pathlib import Path
 
-from files import read, sha1
+import discs
+from bios import has_games
+from files import Busy, Keep, check_drive, only_one, read, sha1
 from roms import count
 from systems import ROOT, SYSTEMS
 
@@ -30,6 +32,7 @@ BIOS = f"{DEVICE}/bios"
 WINGET = "/mnt/c/Users/*/AppData/Local/Microsoft/WinGet/Packages/Google.PlatformTools*/platform-tools/adb.exe"
 BATCH = 500_000_000  # BIOS files travel together, in archives of about this many bytes.
 LEFT_OUT = ".not-synced.txt"  # What `make space` was told to leave off the handheld.
+WAIT = 3600  # Seconds that `make auto` waits for another copy to the handheld.
 TRIES = 3  # For each file. USB connections drop out now and then.
 # Give the files of a batch their real names, and print the ones whose name is taken.
 MOVE = """cd {temp}/files && find . -type f | while IFS= read -r file; do
@@ -157,6 +160,19 @@ def ready_games(name, root):
     if not folder.is_dir():
         return []
     return sorted(path for path in folder.iterdir() if path.is_file() and path.name.lower().endswith((*SYSTEMS[name].games, ".m3u")))
+
+
+def unknown_folders(root):
+    """Name the folders with games that these tools don't handle, as lines to print."""
+    names, unreadable = [], []
+    for folder in sorted(root.iterdir()):
+        try:
+            if folder.name not in SYSTEMS and (folder / "systeminfo.txt").exists() and has_games(folder):
+                names.append(folder.name)
+        except OSError:  # This is only a notice, so it never stops the copying.
+            unreadable.append(folder.name)
+    lines = [f"Skipped, because these tools don't handle {'it' if len(names) == 1 else 'them'} yet: {', '.join(names)}"] if names else []
+    return lines + ([f"Couldn't look in: {', '.join(unreadable)}"] if unreadable else [])
 
 
 def left_out(root):
@@ -335,10 +351,29 @@ def pull(handheld, copies):
     return done, failed
 
 
+def handheld_lock(wait=0):
+    """For whatever copies to the handheld. A second run would remove the first one's unfinished file."""
+    return only_one(discs.WORK / "handheld.lock", wait)
+
+
 def main(args=None, root=ROOT):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("compare", "sync", "pull"))
-    command = parser.parse_args(args).command
+    parser.add_argument("--wait", action="store_true", help="wait for another copy to the handheld to finish")
+    options = parser.parse_args(args)
+    command = options.command
+    try:
+        with handheld_lock(WAIT if options.wait else 0) if command == "sync" else contextlib.nullcontext():
+            return run(command, root)
+    except Busy:
+        print("Something else is copying to the handheld, such as make auto. Try again when it's done.")
+        return 1
+    except KeyboardInterrupt:  # While waiting, or before the first copy.
+        print("\nStopped safely. Run it again to carry on.")
+        return 130
+
+
+def run(command, root):
     try:
         handheld = Handheld()
         if command == "pull":
@@ -349,9 +384,11 @@ def main(args=None, root=ROOT):
                 raise Problem(f"That's {size / 1e9:.0f} GB, more than fits here.")
             if not copies:
                 return 0
+            check_drive(root)
         else:
             copies, lines = plan(handheld, root)
             print("\n".join(lines) or "No games are ready to copy yet.", flush=True)
+            print("".join(f"{line}\n" for line in unknown_folders(root)), end="", flush=True)
             size = sum(source.stat().st_size for source, _ in copies)
             if size > handheld.free() - 2_000_000_000:
                 raise Problem(f"That's {size / 1e9:.0f} GB, more than fits on the handheld.")
@@ -361,7 +398,7 @@ def main(args=None, root=ROOT):
                     print(f"`make pull` would copy {count(len(extra), 'game')} here that {'is' if len(extra) == 1 else 'are'} only on the handheld ({sum(size for *_, size in extra) / 1e9:.1f} GB).")
                 return 0
             handheld.clear_leftovers()
-    except Problem as error:
+    except (Problem, Keep) as error:
         print(error)
         return 1
     try:

@@ -14,7 +14,7 @@ from roms import count, waiting_in
 from systems import ROOT, SYSTEMS
 
 DONE = re.compile(r"^# done (\S+) (\S+) (\S+) (.+)$", re.M)
-TROUBLE = re.compile(r"KEEP|PROBLEM|skipped|stays on the list|NOT BACKED UP|gave no download|\d+ failed")
+TROUBLE = re.compile(r"KEEP|PROBLEM|skipped|stays on the list|NOT BACKED UP|gave no download|\d+ failed|NO SAVES FOUND|UNSURE|Nothing was changed: |Something else is copying|Couldn't look in")
 
 
 def downloaded(root, since):

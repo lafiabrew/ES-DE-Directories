@@ -27,6 +27,7 @@ class System(NamedTuple):
 # Never add bios or an arcade folder: emulators load those zips as they are.
 SYSTEMS = {
     "gba": System((".gba",), ("no-intro/Nintendo - Game Boy Advance.dat",)),
+    "gb": System((".gb", ".gbc"), ("no-intro/Nintendo - Game Boy.dat", "no-intro/Nintendo - Game Boy Color.dat")),
     "gbc": System((".gbc", ".gb"), ("no-intro/Nintendo - Game Boy Color.dat", "no-intro/Nintendo - Game Boy.dat")),
     # What ARMSX2 makes itself. Older emulators, such as NetherSX2, can't read this kind.
     # Never trim: the header of a disc with two layers only counts the first one.

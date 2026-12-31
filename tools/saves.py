@@ -7,6 +7,7 @@ import argparse
 import collections
 import contextlib
 import datetime
+import re
 import secrets
 import shlex
 import shutil
@@ -36,6 +37,28 @@ APPS = {
     "hakuX": "com.jreinach.hakux", "RetroArch": "com.retroarch", "RetroArch shared": "com.retroarch",
     "PPSSPP": "org.ppsspp.ppsspp", "PPSSPP shared": "org.ppsspp.ppsspp", "Beside games": "com.retroarch",
 }
+RETROARCH, PPSSPP = ("RetroArch", "RetroArch shared", "Beside games"), ("PPSSPP", "PPSSPP shared")
+# Emulators by the name of their app, and where above their saves can be. The names come from ES-DE's list, and from docs/notes.md.
+EMULATORS = {
+    "com.retroarch": ("RetroArch", RETROARCH), "com.retroarch.aarch64": ("RetroArch 64-bit", RETROARCH), "com.retroarch.ra32": ("RetroArch 32-bit", RETROARCH),
+    "org.ppsspp.ppsspp": ("PPSSPP", PPSSPP), "org.ppsspp.ppssppgold": ("PPSSPP Gold", PPSSPP),
+    "com.github.stenzek.duckstation": ("DuckStation", ("DuckStation",)), "come.nanodata.armsx2": ("ARMSX2", ("ARMSX2",)),
+    "org.dolphinemu.dolphinemu": ("Dolphin", ("Dolphin",)), "com.jreinach.hakux": ("hakuX", ("hakuX",)),
+    # `make saves` doesn't look for the saves of these yet.
+    "com.armsx2": ("ARMSX2 (com.armsx2)", ()), "com.armsx2.nightly": ("ARMSX2 nightly", ()), "xyz.aethersx2.android": ("NetherSX2", ()),
+    "xyz.aethersx2.tturnip": ("NetherSX2 Turnip", ()), "xyz.aethersx2.cturnip": ("NetherSX2 Turnip Classic", ()),
+    "org.dolphinemu.mmjr": ("Dolphin MMJR2", ()), "org.mm.jr": ("Dolphin MMJR", ()),
+    "org.azahar_emu.azahar": ("Azahar", ()), "io.github.azaharplus.android": ("AzaharPlus", ()), "io.github.lime3ds.android": ("Lime3DS", ()),
+    "io.github.mandarine3ds.mandarine": ("Mandarine", ()), "org.citra.citra_emu": ("Citra", ()), "org.citra.emu": ("Citra MMJ", ()),
+    "dev.dfd.fractal": ("Fractal", ()), "info.cemu.cemu": ("Cemu", ()), "info.cemu.Cemu": ("Cemu", ()), "com.izzy2lost.x1box": ("X1-Box", ()),
+    "com.rfandango.haku_x": ("hakuX (com.rfandango)", ()), "com.flycast.emulator": ("Flycast", ()), "io.recompiled.redream": ("Redream", ()),
+    "org.devmiyax.yabasanshioro2": ("Yaba Sanshiro 2", ()), "org.devmiyax.yabasanshioro2.pro": ("Yaba Sanshiro 2 Pro", ()),
+    "com.explusalpha.SaturnEmu": ("Saturn.emu", ()), "com.epsxe.ePSXe": ("ePSXe", ()), "com.emulator.fpse": ("FPse", ()), "com.emulator.fpse64": ("FPse64", ()),
+    "it.dbtecno.pizzaboygba": ("Pizza Boy GBA", ()), "it.dbtecno.pizzaboygbapro": ("Pizza Boy GBA Pro", ()),
+    "it.dbtecno.pizzaboy": ("Pizza Boy GBC", ()), "it.dbtecno.pizzaboypro": ("Pizza Boy GBC Pro", ()),
+    "com.dsemu.drastic": ("DraStic", ()), "me.magnum.melonds": ("melonDS", ()), "me.magnum.melondualds": ("melonDualDS", ()),
+    "org.mupen64plusae.v3.fzurita": ("M64Plus FZ", ()), "org.mupen64plusae.v3.fzurita.pro": ("M64Plus FZ Pro", ()),
+}
 BESIDE = r"find ROMs -maxdepth 2 -type f \( -iname '*.sav' -o -iname '*.srm' -o -iname '*.dsv' -o -iname '*.state*' \) 2>/dev/null"
 TRIES = 3  # A game that's being played can save in the middle of a copy.
 
@@ -64,6 +87,32 @@ def look(handheld):
                              '[ -r "$f" ] && sha1sum "$f" || echo "PRIVATE $f"; done; true').splitlines()
     return ({line[42:]: line[:40] for line in listing if not line.startswith("PRIVATE ")},
             [line.removeprefix("PRIVATE ") for line in listing if line.startswith("PRIVATE ")])
+
+
+def without_saves(handheld, paths):
+    """Say which emulators on the handheld have no saves in `paths`, as lines to print."""
+    apps = {line.strip().removeprefix("package:") for line in handheld.shell("pm list packages 2>/dev/null; true").splitlines()}
+    if not apps:
+        return ["The handheld didn't say which apps it has, so an emulator whose saves are missed can't be named."]
+    # Other emulators keep .sav and .dsv files beside games too, so those don't show that RetroArch's were found.
+    found = {label for path in paths if (label := local_name(path).split("/")[0]) != "Beside games" or re.search(r"\.(srm|state[^.]*)$", path, re.I)}
+    lines, silent, shared = [], [], set()
+    for app, (name, labels) in EMULATORS.items():
+        if app not in apps:
+            continue
+        if found & {*labels}:
+            twins = [other for key, (other, theirs) in EMULATORS.items() if key in apps and key != app and theirs == labels]
+            if twins:
+                shared.add(" and ".join(sorted([name, *twins])))
+            continue
+        places = [PLACES[label][0] for label in labels if label in PLACES]
+        silent.append(name)
+        lines.append(f"  {name}: " + (f"nothing in {' or '.join(places)}" if places else "make saves doesn't know where its saves are yet"))
+    if lines:
+        lines = [f"NO SAVES FOUND for {', '.join(silent)}. If you've played in one, its saves are somewhere else, such as on a microSD card. "
+                 "Back those up from the app itself:", *lines]
+    lines += [f"UNSURE whose saves were found: {names} use the same folders. Check that each one is in the backup." for names in sorted(shared)]
+    return lines
 
 
 def is_open(handheld, label):
@@ -116,6 +165,8 @@ def back_up(handheld, root, now):
         if attempt == 0 and private:
             print(f"NOT BACKED UP, because only the app itself may read {count(len(private), 'file')}:")
             print("".join(f"  {local_name(path)}\n" for path in private), end="")
+        if attempt == 0:
+            print("".join(f"{line}\n" for line in without_saves(handheld, [*sums, *private])), end="")
         if attempt == 0 and any(local_name(path).startswith("hakuX/") for path in sums) and is_open(handheld, "hakuX"):
             print("hakuX is open, so the copy of its hard drive may be incomplete. Close it and run make saves again.")
         if not sums:

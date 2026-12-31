@@ -1,4 +1,6 @@
-"""Check that everything these tools need is in place, and say how to fix what isn't. Changes nothing.
+"""Check that everything these tools need is in place, and say how to fix what isn't.
+
+It changes nothing, apart from a tiny test file that it removes again.
 
 Run it through the Makefile: `make doctor`.
 """
@@ -8,11 +10,15 @@ import datetime
 import json
 import shutil
 import sys
+from pathlib import Path
 
 import auto
+import discs
 import library
 import saves
 import vimm
+from files import Keep, check_drive
+from roms import count
 from sync import Handheld, Problem
 from systems import ROOT, SYSTEMS
 from windows import linux_path, powershell
@@ -24,10 +30,10 @@ LOW = 50e9  # Bytes free, below which it's worth a warning.
 def programs(root):
     yield (OK, f"Python {sys.version.split()[0]}") if sys.version_info >= (3, 12) else (FIX, "Python is older than 3.12. Install a newer one")
     for program, package, why in (("7z", "7zip", "unpacking"), ("chdman", "mame-tools", "shrinking discs")):
-        yield (OK, f"{program} is installed") if shutil.which(program) else (FIX, f"{program} is missing, for {why}: sudo apt install {package}")
-    if not shutil.which("dolphin-tool"):
-        discs = [path for name in ("gc", "wii") if (root / name).is_dir() for path in (root / name).iterdir() if path.suffix.lower() in (".iso", ".7z", ".zip")]
-        yield (FIX if discs else NOTE), "dolphin-tool is missing, for shrinking GameCube and Wii discs: sudo apt install dolphin-emu"
+        yield (OK, f"{program} is installed") if discs.program(program) else (FIX, f"{program} is missing, for {why}: sudo apt install {package}")
+    if not discs.program("dolphin-tool"):
+        waiting = [path for name in ("gc", "wii") if (root / name).is_dir() for path in (root / name).iterdir() if path.suffix.lower() in (".iso", ".7z", ".zip")]
+        yield (FIX if waiting else NOTE), "dolphin-tool is missing, for shrinking GameCube and Wii discs: sudo apt install dolphin-emu"
 
 
 def handheld(root):
@@ -59,6 +65,11 @@ def browser(root):
 def folders(root):
     free = shutil.disk_usage(root).free
     yield (OK if free > LOW else FIX), f"This drive has {free / 1e9:.0f} GB free"
+    try:
+        check_drive(root)
+        yield OK, "This drive can hold finished games"
+    except (Keep, OSError) as error:
+        yield FIX, f"This drive can't be used: {error}"
     inbox = vimm.downloads_folder()
     yield (OK, f"Downloads arrive in {inbox}") if inbox.is_dir() else (FIX, f"There is no folder {inbox}. Say where downloads go: make download DOWNLOADS=/mnt/c/...")
     if not auto.running():  # Otherwise they are in use.
@@ -72,8 +83,22 @@ def safety(root):
     age = (datetime.datetime.now() - datetime.datetime.strptime(stores[-1].name, "%Y-%m-%d %H.%M.%S")).days if stores else None
     yield (OK, f"The latest backup of your saves is {stores[-1].name}") if age is not None and age < 14 else (
         NOTE, "Your saves have no recent backup. Run make saves")
-    drive = library.Record(root).backup
-    yield (OK, f"Your library has been backed up to {drive}") if drive else (NOTE, "Your library has no second copy. Run make backup TO=/mnt/d")
+    yield second_copy(root)
+
+
+def second_copy(root):
+    record = library.Record(root)
+    if not record.backup:
+        return NOTE, "Your library has no second copy. Run make backup TO=/mnt/d"
+    target = Path(record.backup)
+    last = f"last finished on {record.finished}" if record.finished else "hasn't finished yet, as far as we know"
+    if not target.is_dir():
+        return NOTE, f"The backup in {target} {last}. It isn't there now, so the files weren't checked. Is the drive connected?"
+    missing, different = library.not_backed_up(library.library(root), target)
+    text = f"The backup in {target} {last}. " + (f"{count(len(missing), 'file')} missing there: run make backup" if missing else "Nothing that make backup covers is missing")
+    if different:
+        text += f". {count(len(different), 'file')} with another size there, which make backup lists and leaves alone"
+    return (OK if record.finished and not missing and not different else NOTE), text
 
 
 def main(args=None, root=ROOT):

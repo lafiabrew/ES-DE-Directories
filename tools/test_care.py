@@ -122,6 +122,11 @@ class CardsTest(Case):
             (self.root / "a.3ds").write_bytes(data)
             self.assertEqual(cards.is_unlocked(self.root / "a.3ds"), unlocked)
 
+    def test_exports_are_not_copied_to_a_drive_without_hard_links(self):
+        with mock.patch.object(cards.os, "link", side_effect=PermissionError(1, "no")), mock.patch.object(cards, "powershell") as powershell:
+            self.assertRaisesRegex(cards.Keep, "exFAT", cards.fetch_games, "E:", self.root)
+        self.assertFalse(powershell.called)
+
     def test_a_listing_that_was_cut_off_is_not_trusted(self):
         with mock.patch.object(cards, "powershell", return_value="A" * 40 + " PSP\\SAVEDATA\\a"), self.assertRaises(OSError):
             cards.look("E:", cards.SAVES["PSP"])

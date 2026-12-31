@@ -130,8 +130,8 @@ def main(args=None, root=ROOT):
     if not any(not problem for steps in choices for _, _, problem in steps):
         print("No names to put back.")
         return 0
-    print("\nThis only renames games here. The handheld keeps its copies under the newer names, so `make sync` would add\n"
-          "these a second time. Emulators such as RetroArch find saves by the game's name.")
+    print("\nThis only renames games here. The handheld keeps its copies under the newer names, and `make sync`\n"
+          "leaves those alone. Emulators such as RetroArch find saves by the game's name.")
     if not sys.stdin.isatty():
         print("Nothing changed. Run `make undo` in a terminal to choose.")
         return 0

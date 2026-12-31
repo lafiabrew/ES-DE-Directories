@@ -14,7 +14,8 @@ import zipfile
 from pathlib import Path
 from typing import NamedTuple
 
-from sync import Handheld, Problem, checksum
+from files import Busy
+from sync import Handheld, Problem, checksum, handheld_lock
 
 # Where PPSSPP can keep its settings: in a folder you chose, or in its own.
 SETTINGS = " ".join(f"{place}/PSP/SYSTEM/ppsspp.ini" for place in (
@@ -98,6 +99,15 @@ def advice(handheld, system):
 
 
 def main():
+    try:
+        with handheld_lock():
+            return run()
+    except Busy:
+        print("Something else is copying to the handheld, such as make auto. Try again when it's done.")
+        return 1
+
+
+def run():
     try:
         handheld = Handheld()
         found = handheld.shell(f"ls -t {SETTINGS} 2>/dev/null | head -1")  # The one that was used last.

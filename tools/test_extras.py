@@ -98,11 +98,12 @@ class ReportTest(Case):
                                            "# done 2025-12-01 https://vimm.net/vault/2 psp Old.7z\nhttps://vimm.net/vault/3\n")
         log = self.scratch / "auto.log"
         log.write_text("psp  https://vimm.net/vault/1  (2 more after this)\n  skipped. It stays on the list\n"
-                       "ps2  https://vimm.net/vault/3  (1 more after this)\n  no download. It stays on the list\n  KEEP     Odd.7z  (damaged)\n")
+                       "ps2  https://vimm.net/vault/3  (1 more after this)\n  no download. It stays on the list\n  KEEP     Odd.7z  (damaged)\n"
+                       "NO SAVES FOUND for PPSSPP. If\nNothing was changed: no file could be finished\n")
         with mock.patch.object(auto, "log_path", return_value=log):
             result, output = self.say(report.show, self.root, 24, datetime.datetime(2026, 1, 2))
         self.assertEqual(result, 0)
-        for part in ("New.7z", "vault/3: no download", "Odd.7z", "1 page still"):
+        for part in ("New.7z", "vault/3: no download", "Odd.7z", "SAVES FOUND for PPSSPP", "Nothing was changed: no file", "1 page still"):
             self.assertIn(part, output)
         for part in ("Old.7z", "vault/1"):
             self.assertNotIn(part, output)

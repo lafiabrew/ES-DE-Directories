@@ -99,7 +99,7 @@ def work(root, jobs):
             seen, shrink_again = waiting(), time.monotonic() + (AGAIN if not all(results) else 10**9)
         games = ready()
         if games != synced and (time.monotonic() >= sync_again or not going):
-            if jobs.run("sync.py", "sync"):
+            if jobs.run("sync.py", "sync", "--wait"):
                 synced = games
             sync_again = time.monotonic() + AGAIN
         if not going and waiting() <= (seen or set()):

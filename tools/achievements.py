@@ -27,7 +27,8 @@ from names import Problem, explain
 from sync import ready_games
 from systems import ROOT
 
-CONSOLES = {"gba": 5, "gbc": 6, "psx": 12, "ps2": 21, "psp": 41, "gc": 16, "dreamcast": 40, "saturn": 39, "segacd": 9}
+CONSOLES = {"gb": 4, "gba": 5, "gbc": 6, "psx": 12, "ps2": 21, "psp": 41, "gc": 16, "dreamcast": 40, "saturn": 39, "segacd": 9}
+GAME_BOY = {".gb": 4, ".gbc": 6}  # Each kind has its own list, and can be in either folder.
 UNREADABLE = (".pbp", ".rvz")  # RAHasher can't open these. The emulators can.
 API = "https://retroachievements.org/API/API_GetGameList.php"
 HASHER = "https://github.com/RetroAchievements/RALibretro/releases/download/1.8.5/RAHasher-x64-Linux-1.8.5.zip"
@@ -118,7 +119,11 @@ def fingerprint(hasher, console, path):
     return lines[-1].lower() if lines and re.fullmatch(r"[0-9a-fA-F]{32}", lines[-1]) else None
 
 
-def check(name, games, hasher, sets):
+def console_of(name, path):
+    return GAME_BOY.get(path.suffix.lower(), CONSOLES[name])
+
+
+def check(name, console, games, hasher, sets):
     """Print what RetroAchievements has for each game in a folder."""
     sets = [game for game in sets if "[Subset" not in game["Title"]]
     by_hash = {value.lower(): game for game in sets for value in game.get("Hashes") or []}
@@ -126,7 +131,7 @@ def check(name, games, hasher, sets):
     lines, found = [], 0
     for path in games:
         same_title = by_title.get(simplify(path.stem))
-        mark = None if path.suffix.lower() in UNREADABLE else fingerprint(hasher, CONSOLES[name], path)
+        mark = None if path.suffix.lower() in UNREADABLE else fingerprint(hasher, console, path)
         if game := by_hash.get(mark):
             found += 1
             lines.append(f"  yes      {path.name}: {game['NumAchievements']} achievements, {game['Points']} points")
@@ -138,28 +143,32 @@ def check(name, games, hasher, sets):
         else:
             lines.append(f"  no       {path.name}")
     order = ("yes", "other", "unsure", "no")
-    print(f"{name}: {found} of {len(games)} ready for achievements")
+    label = f"{name}, {'Game Boy' if console == GAME_BOY['.gb'] else 'Game Boy Color'} games" if console != CONSOLES[name] else name
+    print(f"{label}: {found} of {len(games)} ready for achievements")
     print("\n".join(sorted(lines, key=lambda line: order.index(line.split()[0]))), flush=True)
     return found
 
 
 def main(args=None, root=ROOT):
     argparse.ArgumentParser(description=__doc__).parse_args(args)
-    folders = {name: games for name in CONSOLES
-               if (games := [path for path in ready_games(name, root) if path.suffix.lower() != ".m3u"])}
+    folders = {}
+    for name in CONSOLES:
+        for path in ready_games(name, root):
+            if path.suffix.lower() != ".m3u":
+                folders.setdefault((name, console_of(name, path)), []).append(path)
     if not folders:
         print("No games are ready for a console that has achievements.")
         return 0
     try:
         key, is_new = get_key()
         hasher, found = None, 0
-        for name, games in folders.items():
-            sets = get_sets(CONSOLES[name], key, fresh=is_new)
+        for (name, console), games in folders.items():
+            sets = get_sets(console, key, fresh=is_new)
             if is_new:  # Only save a key that worked.
                 save(KEY, key.encode(), 0o600)
                 is_new = False
             hasher = hasher or get_hasher()
-            found += check(name, games, hasher, sets)
+            found += check(name, console, games, hasher, sets)
         print(f"\n{found} of {sum(map(len, folders.values()))} games are ready. Log in to RetroAchievements in each emulator to earn them.")
     except (Problem, OSError, ValueError) as error:
         print(f"Stopped: {explain(error)}")
