@@ -18,7 +18,7 @@ from pathlib import Path
 
 from files import read, sha1
 from roms import count
-from sync import Handheld, Problem
+from sync import DEVICE, Handheld, Problem, chosen
 from systems import ROOT
 
 # Where each emulator keeps its saves, below /sdcard.
@@ -115,6 +115,15 @@ def without_saves(handheld, paths):
     return lines
 
 
+def on_card(handheld):
+    """Say so if there are saves beside the games on a microSD card, as lines to print."""
+    if handheld.device in (None, DEVICE):
+        return []
+    found = handheld.shell(f"cd {handheld.device} && find . -maxdepth 2 -type f \\( -iname '*.sav' -o -iname '*.srm' -o -iname '*.dsv' -o -iname '*.state*' \\) ; "
+                           "find psp/PSP/SAVEDATA psp/PSP/PPSSPP_STATE -type f 2>/dev/null; true").splitlines()
+    return [f"NOT BACKED UP: {count(len(found), 'save file')} on the microSD card, in {handheld.device}. make saves only copies from the handheld's own storage."] if found else []
+
+
 def is_open(handheld, label):
     """Whether an emulator is running, even in the background."""
     return bool(handheld.shell(f"pidof {APPS[label]}; true"))
@@ -166,7 +175,7 @@ def back_up(handheld, root, now):
             print(f"NOT BACKED UP, because only the app itself may read {count(len(private), 'file')}:")
             print("".join(f"  {local_name(path)}\n" for path in private), end="")
         if attempt == 0:
-            print("".join(f"{line}\n" for line in without_saves(handheld, [*sums, *private])), end="")
+            print("".join(f"{line}\n" for line in [*without_saves(handheld, [*sums, *private]), *on_card(handheld)]), end="")
         if attempt == 0 and any(local_name(path).startswith("hakuX/") for path in sums) and is_open(handheld, "hakuX"):
             print("hakuX is open, so the copy of its hard drive may be incomplete. Close it and run make saves again.")
         if not sums:
@@ -194,10 +203,20 @@ def back_up(handheld, root, now):
     print(f"Backed up and checked: {target}")
 
 
+def connect(root):
+    """The saves are on the handheld's own storage, so a microSD card that's out is no reason to stop."""
+    try:
+        return Handheld(chosen(root))
+    except Problem as error:
+        handheld = Handheld(None)
+        print(f"Saves beside the games weren't looked for on a microSD card: {error}")
+        return handheld
+
+
 def main(args=None, root=ROOT):
     argparse.ArgumentParser(description=__doc__).parse_args(args)
     try:
-        back_up(Handheld(), root, datetime.datetime.now())
+        back_up(connect(root), root, datetime.datetime.now())
     except (Problem, OSError) as error:
         print(f"No backup was made: {error}")
         return 1

@@ -7,7 +7,7 @@ from systems import ROOT, SYSTEMS
 
 DOCS = [ROOT / name for name in ("README.md", "AGENTS.md", "docs/guide.md", "docs/how-it-works.md", "docs/notes.md",
                               "docs/consoles.md", "docs/ideas.md")]
-PLANNED = {"originals", "apps", "snes", "nes", "n64"}  # Named in docs/ideas.md, and not built yet.
+PLANNED = set()  # Named in docs/ideas.md, and not built yet.
 COMMANDS = set(re.findall(r"^([a-z]+):.*## ", (ROOT / "Makefile").read_text(encoding="utf-8"), re.M))
 
 

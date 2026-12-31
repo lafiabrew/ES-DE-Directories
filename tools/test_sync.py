@@ -11,7 +11,7 @@ from unittest import mock
 import sync
 
 ADB = r"""#!/bin/sh
-here() { printf '%s' "$1" | sed "s#/sdcard#$PHONE#g"; }
+here() { printf '%s' "$1" | sed -e "s#/sdcard#$PHONE#g" -e "s#/storage/#$PHONE/storage/#g"; }
 case "$1" in
   devices) [ -e "$PHONE/unplugged" ] || printf 'List of devices attached\n%s\n' "$ATTACHED" ;;
   shell) sh -c "$(here "$2")" ;;
@@ -60,10 +60,10 @@ class SyncTest(unittest.TestCase):
             path.write_bytes(b"bios" * number)
         return {f"bios/It's a $folder/{number} & more.bin": b"bios" * number for number in range(3)} | {"bios/gba_bios.bin": b"bios"}
 
-    def run_tool(self, command, **environment):
+    def run_tool(self, *arguments, **environment):
         output = io.StringIO()
         with contextlib.redirect_stdout(output), mock.patch.dict(os.environ, environment):
-            code = sync.main([command], root=self.root)
+            code = sync.main([*arguments], root=self.root)
         return code, output.getvalue()
 
     def on_phone(self):
@@ -164,12 +164,56 @@ class SyncTest(unittest.TestCase):
         self.assertEqual((code, set(self.on_phone())), (0, {"gba/old name.gba", "gba/another game.gba", "bios/gba_bios.bin"}), output)
         self.assertIn("the handheld has it as old name.gba", output)
 
+    def test_the_microsd_card_is_used_once_chosen(self):
+        self.assertIn("shows no microSD card", self.run_tool("sync", "--card", "1")[1])
+        card = self.phone / "storage/1A2B-3C4D"
+        card.mkdir(parents=True)
+        self.assertIn("has no /storage/1A2B-3C4D/ROMs folder", self.run_tool("sync", "--card", "1")[1])
+        (card / "ROMs").mkdir()
+        self.assertIn("There's no card called typo", self.run_tool("sync", "--card", "typo")[1])
+        self.assertFalse((self.root / sync.PLACE).exists())
+        self.assertEqual(self.on_phone(), {})
+        code, output = self.run_tool("sync", "--card", "1")
+        self.assertEqual(code, 0, output)
+        self.assertEqual((card / "ROMs/gba" / self.game.name).read_bytes(), self.game.read_bytes())
+        self.assertEqual((card / "ROMs/bios/gba_bios.bin").read_bytes(), b"bios")
+        self.assertEqual(self.on_phone(), {})
+        self.assertIn("Using the microSD card", self.run_tool("compare")[1])
+        self.assertEqual(self.run_tool("sync", "--card", "0")[0], 0)
+        self.assertIn(f"gba/{self.game.name}", self.on_phone())
+
+    def test_switching_removes_unfinished_copies_and_only_sync_switches(self):
+        (self.phone / "storage/1A2B-3C4D/ROMs").mkdir(parents=True)
+        self.add_to_phone("gba/.sync-0123.part", b"half")
+        for command in ("compare", "pull"):
+            self.assertIn("make sync CARD=1", self.run_tool(command, "--card", "1")[1])
+        self.assertFalse((self.root / sync.PLACE).exists())
+        self.assertEqual(self.run_tool("sync", "--card", "1")[0], 0)
+        self.assertEqual(self.on_phone(), {})
+
+    def test_two_cards_need_a_choice(self):
+        for name in ("AAAA-1111", "BBBB-2222"):
+            (self.phone / "storage" / name / "ROMs").mkdir(parents=True)
+        self.assertIn("more than one card", self.run_tool("sync", "--card", "1")[1])
+        self.assertEqual(self.run_tool("sync", "--card", "BBBB-2222")[0], 0)
+        self.assertTrue((self.phone / "storage/BBBB-2222/ROMs/gba" / self.game.name).exists())
+        self.assertEqual([*(self.phone / "storage/AAAA-1111/ROMs").iterdir()], [])
+
+    def test_a_card_that_is_out_never_falls_back(self):
+        (self.root / sync.PLACE).write_text("/storage/1A2B-3C4D/ROMs\n")
+        code, output = self.run_tool("sync")
+        self.assertEqual((code, self.on_phone()), (1, {}))
+        self.assertIn("Is the microSD card in it?", output)
+        for place in ("/sdcard/x; rm -rf /", "/storage/../ROMs", ""):
+            (self.root / sync.PLACE).write_text(place)
+            self.assertIn("doesn't name a microSD card", self.run_tool("sync")[1])
+
     def test_folders_that_are_skipped_are_named(self):
-        (self.root / "snes").mkdir()
-        for name in ("systeminfo.txt", "a.sfc"):
-            (self.root / "snes" / name).write_text("x")
+        (self.root / "pcengine").mkdir()
+        for name in ("systeminfo.txt", "a.pce"):
+            (self.root / "pcengine" / name).write_text("x")
         for command in ("compare", "sync"):
-            self.assertIn("handle it yet: snes", self.run_tool(command)[1])
+            self.assertIn("handle it yet: pcengine", self.run_tool(command)[1])
 
     def test_pull_does_not_start_on_a_drive_without_hard_links(self):
         self.add_to_phone("gba/New.gba", b"new")

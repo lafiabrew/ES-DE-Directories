@@ -1,6 +1,7 @@
 """Tests for restore.py, space.py, doctor.py and cards.py. Nothing here touches a real handheld, card or folder."""
 
 import datetime
+import shutil
 import unittest
 from unittest import mock
 
@@ -50,6 +51,16 @@ class RestoreTest(Case):
         for answers in ([""], ["9"], ["1", ""], ["1", "2", "y"]):
             self.restore(*answers)
         self.assertEqual((self.card.read_text(), len(saves.backups(self.root))), ("new", 1))
+
+    def test_saves_beside_games_need_the_games_folder(self):
+        save = self.handheld.sdcard / "ROMs/gba/a.srm"
+        save.parent.mkdir(parents=True)
+        save.write_text("mine")
+        self.say(saves.back_up, self.handheld, self.root, datetime.datetime(2026, 1, 2))
+        shutil.rmtree(self.handheld.sdcard / "ROMs")
+        with self.assertRaisesRegex(restore.Problem, "isn't there"):
+            self.restore("1", "1", "yes")
+        self.assertFalse((self.handheld.sdcard / "ROMs").exists())
 
     def test_an_open_emulator_stops_it(self):
         with mock.patch.object(restore, "is_open", return_value=True), self.assertRaises(sync.Problem):

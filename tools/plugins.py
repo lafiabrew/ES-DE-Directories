@@ -109,7 +109,7 @@ def main():
 
 def run():
     try:
-        handheld = Handheld()
+        handheld = Handheld(None)
         found = handheld.shell(f"ls -t {SETTINGS} 2>/dev/null | head -1")  # The one that was used last.
         if not found:
             raise Problem("There's no PPSSPP on the handheld yet, or it was never opened. Open it once, then try again.")

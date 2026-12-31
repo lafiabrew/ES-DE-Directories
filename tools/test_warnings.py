@@ -109,25 +109,51 @@ class DriveTest(Warnings):
             self.assertTrue(any(state == doctor.FIX and "exFAT" in text for state, text in doctor.folders(self.root)))
 
 
+class CardSavesTest(Warnings):
+    def test_saves_on_the_chosen_card_are_mentioned(self):
+        handheld = FakeHandheld(self.scratch)
+        card = self.scratch / "card/ROMs"
+        (card / "gba").mkdir(parents=True)
+        self.assertEqual(saves.on_card(handheld), [])
+        handheld.device = str(card)
+        self.assertEqual(saves.on_card(handheld), [])
+        (card / "gba/a.srm").write_text("x")
+        self.assertIn("NOT BACKED UP: 1 save file on the microSD card", saves.on_card(handheld)[0])
+        handheld.device = None
+        self.assertEqual(saves.on_card(handheld), [])
+
+    def test_a_card_that_is_out_does_not_stop_a_backup_of_saves(self):
+        (self.root / sync.PLACE).write_text("/storage/1A2B-3C4D/ROMs")
+
+        def connect(device=sync.DEVICE):
+            if device:
+                raise sync.Problem("no card")
+            return "any handheld"
+        with mock.patch.object(saves, "Handheld", connect):
+            result, output = self.say(saves.connect, self.root)
+        self.assertEqual(result, "any handheld")
+        self.assertIn("weren't looked for on a microSD card: no card", output)
+
+
 class SkippedTest(Warnings):
     def test_folders_with_games_are_named(self):
-        for name in ("snes", "n64", "bios"):
+        for name in ("pcengine", "atarilynx", "bios"):
             (self.root / name).mkdir()
             (self.root / name / "systeminfo.txt").write_text("x")
         self.assertEqual(sync.unknown_folders(self.root), [])
-        for name in ("snes", "bios", "psx"):
+        for name in ("pcengine", "bios", "psx"):
             (self.root / name / "a.bin").write_text("x")
-        self.assertEqual(sync.unknown_folders(self.root), ["Skipped, because these tools don't handle it yet: snes"])
-        self.assertIn("handle it yet: snes", self.backup(str(self.drive))[1])
+        self.assertEqual(sync.unknown_folders(self.root), ["Skipped, because these tools don't handle it yet: pcengine"])
+        self.assertIn("handle it yet: pcengine", self.backup(str(self.drive))[1])
 
     def test_a_folder_that_cannot_be_read_does_not_stop_a_backup(self):
-        (self.root / "snes").mkdir()
-        (self.root / "snes" / "systeminfo.txt").write_text("x")
+        (self.root / "pcengine").mkdir()
+        (self.root / "pcengine" / "systeminfo.txt").write_text("x")
         (self.psx / "Game.chd").write_bytes(b"good")
         with mock.patch.object(sync, "has_games", side_effect=PermissionError(13, "no")):
             code, output = self.backup(str(self.drive))
         self.assertEqual(code, 0)
-        self.assertIn("Couldn't look in: snes", output)
+        self.assertIn("Couldn't look in: pcengine", output)
 
 
 class BackupLineTest(Warnings):

@@ -13,8 +13,11 @@ import itertools
 import json
 import os
 import re
+import shutil
 import struct
+import subprocess
 import sys
+import tempfile
 import time
 import urllib.parse
 import urllib.request
@@ -22,6 +25,7 @@ import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from discs import program
 from isos import SECTOR, disc_data, disc_length
 from roms import count
 from systems import ROOT, SYSTEMS
@@ -29,6 +33,7 @@ from systems import ROOT, SYSTEMS
 SOURCE = "https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/"
 HISTORY = ".renames.jsonl"  # In the ROMs folder.
 CACHE = Path.home() / ".cache" / "rom-names"
+N64_ORDERS = {b"\x37\x80\x40\x12": (1, 0, 3, 2), b"\x40\x12\x37\x80": (3, 2, 1, 0)}  # How a game starts, and where each byte belongs.
 BLOCK = 16 * 2352  # A .pbp stores a PSX disc as compressed runs of 16 raw sectors.
 
 
@@ -78,6 +83,7 @@ class Official:
     def __init__(self, system):
         self.names = set()  # Even the ones that are skipped below, because they show which discs exist.
         self.by_sha1, self.by_id = {}, collections.defaultdict(list)
+        self.every = collections.defaultdict(set)  # All the names that share a checksum.
         for path in SYSTEMS[system].lists:
             for game in fetch(path).split("\ngame (")[1:]:
                 name = re.search(r'name "(.+?)"', game)[1]
@@ -89,6 +95,7 @@ class Official:
                     if int(size) == 0:  # Its contents aren't known. It would match any empty file.
                         continue
                     self.by_sha1.setdefault(sha1.lower(), name)
+                    self.every[sha1.lower()].add(name)
                     for game_id in ids:
                         self.by_id[game_id].append((name, int(size), sha1.lower()))
 
@@ -106,6 +113,42 @@ def read_whole_file(path, official):
         if not certain and path.suffix.lower() == ".iso":
             disc_length(file, path.stat().st_size)  # Raises an error if this isn't a whole disc.
     return certain, []
+
+
+def read_cartridge(path, official):
+    """The same game can have a header from an old copying device, or its bytes in another order. The lists don't always have that form."""
+    data = path.read_bytes()
+    forms = [data]
+    if path.suffix.lower() in (".sfc", ".smc") and len(data) % 1024 == 512:
+        forms.append(data[512:])
+    if data[:4] == b"NES\x1a":
+        forms.append(data[16:])
+    if (order := N64_ORDERS.get(data[:4])) and len(data) % 4 == 0:
+        turned = bytearray(len(data))
+        for to, origin in enumerate(order):
+            turned[to::4] = data[origin::4]
+        forms.append(turned)
+    return next((name for form in forms if (name := official.by_sha1.get(hashlib.sha1(form).hexdigest()))), None), []
+
+
+def read_rvz(path, official):
+    """Dolphin's own tool gives the checksum of the disc that's inside."""
+    with tempfile.TemporaryDirectory(dir="/var/tmp") as scratch:
+        said = run_tool("dolphin-tool", "verify", "-u", scratch, "-i", path, "-a", "sha1")
+    found = re.findall(r"\b[0-9a-f]{40}\b", said.lower())
+    if len(found) != 1:
+        raise Problem("dolphin-tool gave no checksum for it")
+    return official.by_sha1.get(found[0]), []
+
+
+def run_tool(name, *arguments):
+    try:
+        result = subprocess.run([program(name) or name, *arguments], stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=1800)
+    except subprocess.TimeoutExpired:
+        raise Problem(f"{name} took too long") from None
+    if result.returncode:
+        raise Problem(f"{name} can't read it. It may be unfinished or corrupt")
+    return result.stdout
 
 
 def read_xbox_iso(path, official):
@@ -150,8 +193,23 @@ def read_dvd_chd(path, official):
     if path.stat().st_size <= max(struct.unpack(">QQ", header[40:56])):
         raise Problem("unfinished: it's shorter than its own header says")
     if int.from_bytes(header[60:64], "big") == 2448:
-        return None, []  # A CD. Its only checksum is for all its tracks together, which isn't in the lists.
+        return read_cd_chd(path, official)
     return official.by_sha1.get(header[64:84].hex()), []  # The checksum of the original ISO.
+
+
+def read_cd_chd(path, official):
+    """Turn a CD back into its tracks. The lists have one track of each disc, because a .chd only has a checksum for all of them together."""
+    with tempfile.TemporaryDirectory(dir="/var/tmp") as scratch:  # chdman is much slower on the Windows drive.
+        copy = Path(scratch, "disc.chd")
+        shutil.copyfile(path, copy)
+        run_tool("chdman", "extractcd", "-i", copy, "-o", Path(scratch, "disc.cue"), "-ob", Path(scratch, "disc (Track %t).bin"), "-sb")
+        names = set()
+        for track in Path(scratch).glob("*.bin"):
+            with open(track, "rb") as file:
+                names |= official.every.get(hashlib.file_digest(file, "sha1").hexdigest(), set())
+    if len(names) > 1 and path.stem not in names:
+        raise Problem(f"its disc is the same as in {' and '.join(sorted(names))}, so its name isn't certain")
+    return (path.stem if path.stem in names else min(names, default=None)), []
 
 
 def read_psx_pbp(path, official):
@@ -237,10 +295,15 @@ READERS = {
     ("psp", ".iso"): read_psp_iso,
     ("psp", ".chd"): read_dvd_chd,
     ("psx", ".pbp"): read_psx_pbp,
-    ("psx", ".chd"): None,  # Can't be recognised. Its only checksum is for all its tracks together.
+    **{(system, ".chd"): read_cd_chd for system in ("psx", "dreamcast", "saturn", "segacd")},
+    **{(system, ".rvz"): read_rvz for system in ("gc", "wii")},
+    **{(system, kind): read_cartridge for system in ("nes", "snes", "n64") for kind in SYSTEMS[system].games},
     ("xbox", ".iso"): read_xbox_iso,
     ("xbox", ".xiso"): read_xbox_iso,
 }
+
+
+TOOLS = {read_rvz: ("dolphin-tool", "dolphin-emu"), read_cd_chd: ("chdman", "mame-tools")}  # What a reader needs, and its package.
 
 
 # Renaming
@@ -293,6 +356,15 @@ def check_folder(system):
     readable = [path for path in games if reader(system, path)]
     if not games:
         return []
+    lacking = [path for path in readable if (tool := TOOLS.get(reader(system, path))) and not program(tool[0])]
+    if lacking:
+        tool, package = TOOLS[reader(system, lacking[0])]
+        print(f"{system}: {count(len(lacking), 'game')} not checked, because that needs {tool}: sudo apt install {package}")
+        readable = [path for path in readable if path not in lacking]
+        if not readable:
+            return []
+    if slow := sum(reader(system, path) in TOOLS for path in readable):
+        print(f"{system}: reading {count(slow, 'disc')} in full, which takes a while", flush=True)
     try:
         official = Official(system) if readable else None
     except (OSError, http.client.HTTPException, Problem) as error:
@@ -303,7 +375,7 @@ def check_folder(system):
 
     print(f"{system}: {count(len(readable), 'game')} checked")
     renames = report(readable, results, files)
-    for kind, number in collections.Counter(path.suffix.lower() for path in games if path not in readable).items():
+    for kind, number in collections.Counter(path.suffix.lower() for path in games if path not in readable and path not in lacking).items():
         print(f"  {count(number, f'{kind} file')} can't be recognised this way")
     return renames
 

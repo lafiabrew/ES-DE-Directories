@@ -11,6 +11,7 @@ import fcntl
 import fnmatch
 import glob
 import os
+import re
 import secrets
 import shlex
 import shutil
@@ -27,7 +28,7 @@ from roms import count
 from systems import ROOT, SYSTEMS
 
 DEVICE = "/sdcard/ROMs"
-BIOS = f"{DEVICE}/bios"
+PLACE = ".handheld-folder.txt"  # In the ROMs folder. The microSD card to use instead, if you chose one.
 # WSL can't reach USB devices, so this uses adb on the Windows side.
 WINGET = "/mnt/c/Users/*/AppData/Local/Microsoft/WinGet/Packages/Google.PlatformTools*/platform-tools/adb.exe"
 BATCH = 500_000_000  # BIOS files travel together, in archives of about this many bytes.
@@ -46,7 +47,9 @@ class Problem(Exception):
 
 
 class Handheld:
-    def __init__(self):
+    def __init__(self, device=DEVICE):
+        """`device` is the ROMs folder on the handheld. With None, any handheld will do."""
+        self.device, self.bios = device, f"{device}/bios"
         self.adb = shutil.which("adb") or shutil.which("adb.exe") or next(iter(glob.glob(WINGET)), None)
         if not self.adb:
             raise Problem("This needs adb. In PowerShell: winget install Google.PlatformTools")
@@ -61,8 +64,9 @@ class Handheld:
             raise Problem("More than one Android device is plugged in. Leave only the handheld.")
         if devices[0][1] != "device":
             raise Problem('The handheld is waiting for you: tap Allow on its "Allow USB debugging?" question.')
-        if self.shell(f"[ -d {DEVICE} ] && echo yes || true") != "yes":
-            raise Problem(f"The handheld has no {DEVICE} folder.")
+        if self.device and self.shell(f"[ -d {self.device} ] && echo yes || true") != "yes":
+            raise Problem(f"The handheld has no {self.device} folder." + ("" if self.device == DEVICE else
+                          " Is the microSD card in it? To use the handheld's own storage again: make sync CARD=0"))
 
     def reconnect(self):
         """Wait half a minute for a handheld that dropped out. Stop with advice if it doesn't come back."""
@@ -93,18 +97,18 @@ class Handheld:
         return {path: int(size) for size, path in (line.split(" ", 1) for line in listing.splitlines() if " " in line)}
 
     def free(self):
-        return int(self.shell(f"df -k {DEVICE} | tail -1").split()[3]) * 1024
+        return int(self.shell(f"df -k {self.device} | tail -1").split()[3]) * 1024
 
     def checksum(self, path):
         return self.shell(f"sha1sum {shlex.quote(path)}").split(" ")[0]
 
     def clear_leftovers(self):
         """Remove what a run left behind when it was cut off."""
-        self.shell(f"rm -rf {DEVICE}/.sync-*.part; find {DEVICE} -name '.sync-*.part' -type f -delete")
+        self.shell(f"rm -rf {self.device}/.sync-*.part; find {self.device} -name '.sync-*.part' -type f -delete")
 
     def missing(self, job):
         """What's left to copy of a job that was cut off."""
-        folder = BIOS if job[0][1].startswith(f"{BIOS}/") else job[0][1].rsplit("/", 1)[0]
+        folder = self.bios if job[0][1].startswith(f"{self.bios}/") else job[0][1].rsplit("/", 1)[0]
         there = self.files(folder)
         return [(source, target) for source, target in job if target.removeprefix(f"{folder}/") not in there]
 
@@ -125,8 +129,8 @@ class Handheld:
 
     def add_batch(self, files):
         """Copy many small files as one archive. None gets its real name unless all their checksums match."""
-        temp = f"{DEVICE}/.sync-{secrets.token_hex(8)}.part"
-        sources = {target.removeprefix(f"{DEVICE}/"): source for source, target in files}
+        temp = f"{self.device}/.sync-{secrets.token_hex(8)}.part"
+        sources = {target.removeprefix(f"{self.device}/"): source for source, target in files}
         with tempfile.TemporaryDirectory(dir="/var/tmp") as folder:
             packed = Path(folder, "files.tar")
             with tarfile.open(packed, "w", format=tarfile.GNU_FORMAT) as archive:
@@ -140,10 +144,49 @@ class Handheld:
                 arrived = {line[44:]: line[:40] for line in sums.splitlines()}  # "<checksum>  ./<name>"
                 if arrived != {name: checksum(source) for name, source in sources.items()}:
                     raise Problem("the copies did not match")
-                if self.shell(MOVE.format(temp=temp, device=DEVICE)):
+                if self.shell(MOVE.format(temp=temp, device=self.device)):
                     raise Problem("some of those names appeared on the handheld")
             finally:
                 self.shell(f"rm -rf {temp}")
+
+
+def chosen(root):
+    """The ROMs folder on the handheld that you chose, on its own storage or on a microSD card."""
+    path = root / PLACE
+    place = path.read_text(encoding="utf-8").strip() if path.exists() else DEVICE
+    if place != DEVICE and not re.fullmatch(r"/storage/[\w-]+/ROMs", place):
+        raise Problem(f"{PLACE} doesn't name a microSD card. To choose again: make sync CARD=1")
+    return place
+
+
+def tidy(root):
+    """Remove unfinished copies from the place used so far, because later runs only look in the new one."""
+    try:
+        Handheld(chosen(root)).clear_leftovers()
+    except (Problem, OSError, subprocess.SubprocessError):
+        pass  # It isn't connected now, or it has no ROMs folder.
+
+
+def choose_card(root, card):
+    """Remember where to copy to: 0 for the handheld's own storage, 1 for its only card, or the name of a card."""
+    if card == "0":
+        tidy(root)
+        (root / PLACE).unlink(missing_ok=True)
+        return
+    names = Handheld(None).shell('for d in /storage/*-*; do [ -d "$d" ] && echo "${d##*/}"; done; true').splitlines()
+    if not names:
+        raise Problem("The handheld shows no microSD card.")
+    if card == "1" and len(names) > 1:
+        raise Problem(f"There's more than one card or drive. Choose one, such as: make sync CARD={names[0]}\nThey are: {', '.join(names)}")
+    name = names[0] if card == "1" else card
+    if name not in names:
+        raise Problem(f"There's no card called {card}. The handheld shows: {', '.join(names)}")
+    place = f"/storage/{name}/ROMs"
+    Handheld(place)  # Stops here if the card has no ROMs folder.
+    tidy(root)
+    temp = root / f"{PLACE}.part"
+    temp.write_text(f"{place}\n", encoding="utf-8")
+    temp.replace(root / PLACE)
 
 
 def checksum(path):
@@ -204,32 +247,32 @@ def plan(handheld, root):
         new = [(source, path) for source, path in wanted if path.casefold() not in sizes]
         different = [path for source, path in wanted if path.casefold() in sizes and sizes[path.casefold()] != source.stat().st_size]
         renamed = {}
-        if folder != BIOS:
+        if folder != handheld.bios:
             names = {path.casefold() for _, path in wanted}
             spare = {path: size for path, size in there.items() if path.casefold() not in names}
             renamed = {path: twin for source, path in new if (twin := other_name(handheld, source, folder, spare))}
             new = [(source, path) for source, path in new if path not in renamed]
         size = sum(source.stat().st_size for source, _ in new)
         lines.append(f"{label}: {len(wanted) - len(new) - len(different)} already there" + (f", {len(new)} to copy ({size / 1e9:.1f} GB)" if new else ""))
-        if folder != BIOS:  # There can be thousands of those.
+        if folder != handheld.bios:  # There can be thousands of those.
             lines.extend(f"  copy     {path}" for _, path in new)
         lines.extend(f"  same     {path}: the handheld has it as {twin}" for path, twin in renamed.items())
         lines.extend(f"  differs  {path}: another version is on the handheld, so it's left alone" for path in different)
         copies.extend((source, f"{folder}/{path}") for source, path in new)
 
     if bios := sorted(path for path in (root / "bios").rglob("*") if path.is_file()):
-        compare("bios", [(path, str(path.relative_to(root / "bios"))) for path in bios], BIOS)
+        compare("bios", [(path, str(path.relative_to(root / "bios"))) for path in bios], handheld.bios)
     for name in SYSTEMS:
         if games := [path for path in ready_games(name, root) if not is_left_out(name, path, skip)]:
-            compare(name, [(path, path.name) for path in games], f"{DEVICE}/{name}")
+            compare(name, [(path, path.name) for path in games], f"{handheld.device}/{name}")
     return copies, lines
 
 
-def split(copies):
+def split(copies, bios):
     """Sort the copies into jobs: BIOS files in batches, and every game on its own."""
     jobs, batch, size = [], [], 0
     for source, target in copies:
-        if not target.startswith(f"{BIOS}/"):
+        if not target.startswith(f"{bios}/"):
             jobs.append([(source, target)])
             continue
         batch.append((source, target))
@@ -243,7 +286,7 @@ def split(copies):
 def copy(handheld, copies):
     """Do all the copying. Returns how many files made it, and how many didn't."""
     done = failed = 0
-    jobs, tries = split(copies), collections.Counter()
+    jobs, tries = split(copies, handheld.bios), collections.Counter()
     for job in jobs:  # It grows when something has to be tried again.
         what = job[0][0].name if len(job) == 1 else f"{len(job)} BIOS files"
         try:
@@ -275,7 +318,7 @@ def plan_pull(handheld, root):
     """Work out which games are only on the handheld. Returns ([(source, target, size)], lines to print)."""
     copies, lines = [], []
     for name, system in SYSTEMS.items():
-        folder = f"{DEVICE}/{name}"
+        folder = f"{handheld.device}/{name}"
         there = {path: size for path, size in handheld.files(folder).items()
                  if "/" not in path and not path.startswith(".") and path.lower().endswith((*system.games, ".m3u"))}
         here = {path.name.casefold(): path for path in ready_games(name, root)}
@@ -360,11 +403,20 @@ def main(args=None, root=ROOT):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("compare", "sync", "pull"))
     parser.add_argument("--wait", action="store_true", help="wait for another copy to the handheld to finish")
+    parser.add_argument("--card", default="", help="1 for the microSD card, 0 for the handheld's own storage")
     options = parser.parse_args(args)
     command = options.command
+    if options.card and command != "sync":
+        print(f"make {command} uses the place that make sync last used. To change that: make sync CARD={options.card}")
+        return 1
     try:
         with handheld_lock(WAIT if options.wait else 0) if command == "sync" else contextlib.nullcontext():
+            if options.card:
+                choose_card(root, options.card)
             return run(command, root)
+    except Problem as error:
+        print(error)
+        return 1
     except Busy:
         print("Something else is copying to the handheld, such as make auto. Try again when it's done.")
         return 1
@@ -375,7 +427,9 @@ def main(args=None, root=ROOT):
 
 def run(command, root):
     try:
-        handheld = Handheld()
+        handheld = Handheld(chosen(root))
+        if handheld.device != DEVICE:
+            print(f"Using the microSD card: {handheld.device}")
         if command == "pull":
             copies, lines = plan_pull(handheld, root)
             print("\n".join(lines) or "Every game on the handheld is here too.", flush=True)

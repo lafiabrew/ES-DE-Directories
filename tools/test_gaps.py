@@ -18,7 +18,7 @@ class GapsTest(unittest.TestCase):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         self.root = Path(scratch.name)
-        for name, types, platform in (("gba", ".gba .GBA .zip", "gba"), ("snes", ".sfc .SFC .smc .7z .zip", "snes"),
+        for name, types, platform in (("gba", ".gba .GBA .zip", "gba"), ("pcengine", ".pce .PCE .sgx .7z .zip", "pcengine"),
                                       ("mame", ".zip .7z", "arcade"), ("psx", ".chd .cue .bin .zip", "psx"), ("n3ds", ".cxi .cci", "n3ds")):
             (self.root / name).mkdir()
             (self.root / name / "systeminfo.txt").write_text(NOTES.format(name, types, platform))
@@ -37,25 +37,25 @@ class GapsTest(unittest.TestCase):
         return output.getvalue()
 
     def test_a_system_without_a_rule_gets_a_brief_an_agent_can_act_on(self):
-        self.add_zip("snes/Some Game (USA).zip", {"Some Game (USA).sfc": "x" * 5000, "about.txt": "hi"})
+        self.add_zip("pcengine/Some Game (USA).zip", {"Some Game (USA).pce": "x" * 5000, "about.txt": "hi"})
         short, brief = self.output(gaps.show_short), self.output(gaps.show_brief)
-        self.assertIn("snes: 1 file, such as Some Game (USA).zip. There's no rule for this folder.", short)
-        for needed in ("snes/Some Game (USA).zip", "Some Game (USA).sfc (5,000 bytes)", ".sfc .smc", '"snes": System(', "tools/systems.py", "make test"):
+        self.assertIn("pcengine: 1 file, such as Some Game (USA).zip. There's no rule for this folder.", short)
+        for needed in ("pcengine/Some Game (USA).zip", "Some Game (USA).pce (5,000 bytes)", ".pce .sgx", '"pcengine": System(', "tools/systems.py", "make test"):
             self.assertIn(needed, brief)
 
     def test_other_gaps_are_named_with_their_reason(self):
-        (self.root / "snes/a.rar").write_bytes(b"x")
+        (self.root / "pcengine/a.rar").write_bytes(b"x")
         (self.root / "psx/a.cue").write_bytes(b"x")
         (self.root / "psp").mkdir()
         (self.root / "psp/a.cue").write_bytes(b"x")
         (self.root / "gba/a.xyz").write_bytes(b"x")
-        self.add_zip("gba/b.zip", {"b.sfc": "x"})
+        self.add_zip("gba/b.zip", {"b.pce": "x"})
         short = self.output(gaps.show_short)
         for reason in ("can't open .rar", "Loose CD files", "Games on a CD aren't handled here", "know .xyz here", "No .gba inside"):
             self.assertIn(reason, short, reason)
 
     def test_the_brief_looks_further_than_status_does(self):
-        (self.root / "snes/broken.zip").write_bytes(b"x")
+        (self.root / "pcengine/broken.zip").write_bytes(b"x")
         self.add_zip("psx/a.zip", {"a.cue": 'FILE "a.bin" BINARY\n  TRACK 01 MODE1/2048\n    INDEX 01 00:00:00\n', "a.bin": "x"})
         self.assertNotIn("psx", self.output(gaps.show_short))
         brief = self.output(gaps.show_brief)
@@ -74,8 +74,8 @@ class GapsTest(unittest.TestCase):
         self.assertIn("No gaps", self.output(gaps.show_brief))
 
     def test_status_ends_with_the_gaps(self):
-        self.add_zip("snes/a.zip", {"a.sfc": "x"})
-        self.assertIn("Can't handle yet:\n  snes: 1 file", self.output(lambda root: roms.main(["status"], root=root)))
+        self.add_zip("pcengine/a.zip", {"a.pce": "x"})
+        self.assertIn("Can't handle yet:\n  pcengine: 1 file", self.output(lambda root: roms.main(["status"], root=root)))
 
 
 if __name__ == "__main__":

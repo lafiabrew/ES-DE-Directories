@@ -27,7 +27,8 @@ from names import Problem, explain
 from sync import ready_games
 from systems import ROOT
 
-CONSOLES = {"gb": 4, "gba": 5, "gbc": 6, "psx": 12, "ps2": 21, "psp": 41, "gc": 16, "dreamcast": 40, "saturn": 39, "segacd": 9}
+CONSOLES = {"gb": 4, "gba": 5, "gbc": 6, "psx": 12, "ps2": 21, "psp": 41, "gc": 16, "dreamcast": 40, "saturn": 39, "segacd": 9,
+            "nes": 7, "snes": 3, "n64": 2, "nds": 18, "genesis": 1, "mastersystem": 11, "gamegear": 15}
 GAME_BOY = {".gb": 4, ".gbc": 6}  # Each kind has its own list, and can be in either folder.
 UNREADABLE = (".pbp", ".rvz")  # RAHasher can't open these. The emulators can.
 API = "https://retroachievements.org/API/API_GetGameList.php"

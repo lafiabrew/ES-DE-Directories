@@ -4,10 +4,10 @@
 SYSTEMS := $(shell python3 -B tools/systems.py)
 MAKEFLAGS += --keep-going --no-print-directory
 
-export URLS DOWNLOADS LEAVE COPY PATCH HOURS OFF
+export URLS DOWNLOADS LEAVE COPY PATCH HOURS OFF CARD
 TO ?=
 
-.PHONY: help queue titles download status gaps names rename undo bios achievements compare sync pull space saves restore cards backup health playlists doubles doctor patch stats report startup auto progress stop plugins test $(SYSTEMS)
+.PHONY: help queue titles download status gaps names rename undo bios achievements compare sync pull space saves restore cards backup health playlists doubles originals apps doctor patch stats report startup auto progress stop plugins test $(SYSTEMS)
 
 help: ## List these commands
 	@awk -F ':.*## ' '/^[a-z0-9]+:.*## / { printf "  make %-13s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -41,6 +41,12 @@ gaps: ## Print what an agent needs to know to add what's missing
 $(SYSTEMS):
 	@python3 -B tools/roms.py ready $@
 
+apps: ## Show which emulators are on the handheld, and which consoles have none. Changes nothing
+	@python3 -B tools/apps.py
+
+originals: ## List what's in "ROMs originals", and ask which of it to delete
+	@python3 -B tools/originals.py
+
 names: ## Show each game's official name, going by its contents. Changes nothing
 	@python3 -B tools/names.py show
 
@@ -57,13 +63,13 @@ achievements: ## Show which games have achievements on RetroAchievements. Change
 	@python3 -B tools/achievements.py
 
 compare: ## Show which ready games the handheld is missing. Changes nothing
-	@python3 -B tools/sync.py compare
+	@python3 -B tools/sync.py compare --card "$$CARD"
 
-sync: ## Copy those games and their BIOS files to the handheld over USB
-	@python3 -B tools/sync.py sync
+sync: ## Copy those games and their BIOS files to the handheld over USB. To its microSD card: make sync CARD=1
+	@python3 -B tools/sync.py sync --card "$$CARD"
 
 pull: ## Copy games that are only on the handheld to this PC. Changes nothing there
-	@python3 -B tools/sync.py pull
+	@python3 -B tools/sync.py pull --card "$$CARD"
 
 space: ## Show how full the handheld is. To leave something off it: make space LEAVE="xbox"
 	@python3 -B tools/space.py --leave "$$LEAVE" --copy "$$COPY"

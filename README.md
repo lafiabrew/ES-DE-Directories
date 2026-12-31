@@ -17,7 +17,7 @@ flowchart TD
     guide --> consoles["<b>Consoles and apps</b><br/>What plays what"]
 ```
 
-You don't need both. **With the tools, keep the `ROMs` folder on your PC:** they copy the games to the handheld's built-in storage. Without them, it can go straight on a microSD card.
+You don't need both. **With the tools, keep the `ROMs` folder on your PC:** they copy the games to the handheld, to built-in storage or a microSD card. Without them, you can put it straight on a card.
 
 | You are | Read |
 |---|---|
@@ -57,9 +57,9 @@ make compare    # what the handheld is missing. Changes nothing
 make sync       # copy it over USB
 ```
 
-**Played on our handheld:** PlayStation 1 and 2, PSP, Wii U and Xbox. **Only unpacked, so there's little to go wrong:** Game Boy, Game Boy Color and Advance. **Supported, but not played yet:** GameCube, Wii, 3DS, Dreamcast, Saturn and Sega CD. [Consoles and apps](docs/consoles.md) has the details.
+**Played on our handheld:** PlayStation 1 and 2, PSP, Wii U and Xbox. **Only unpacked, so there's little to go wrong:** Game Boy, Game Boy Color and Advance. **Supported, but not played yet:** GameCube, Wii, 3DS, Dreamcast, Saturn, Sega CD, and cartridges for the NES, SNES, Nintendo 64, DS, Genesis, Master System and Game Gear. [Consoles and apps](docs/consoles.md) has the details.
 
-Games in other folders, such as `snes`, are left alone. They aren't copied or backed up either, though `make sync` and `make backup` name them. Do that by hand, or [add the console](docs/how-it-works.md#add-a-console).
+Games in other folders, such as `atarilynx`, are left alone. They aren't copied or backed up either, though `make sync` and `make backup` name them. Do that by hand, or [add the console](docs/how-it-works.md#add-a-console).
 
 ### All commands
 
@@ -73,6 +73,7 @@ Click a group to open it. `make` lists them all in your terminal.
 | `make` | Lists the commands | No |
 | `make status` | Shows what's waiting in each folder, and what would happen to it | No |
 | `make compare` | Shows which ready games and BIOS files the handheld is missing | No |
+| `make apps` | Shows which emulators are on the handheld, and which consoles have none | No |
 | `make names` | Shows each game's official name, going by its contents | No |
 | `make bios` | Checks the BIOS files your games need | No |
 | `make achievements` | Shows which games have achievements on RetroAchievements. Asks for your key the first time | No |
@@ -92,6 +93,7 @@ Click a group to open it. `make` lists them all in your terminal.
 | `make rename` | Renames the games whose official name is certain, and remembers the old names | **Yes** |
 | `make undo` | Lists past renames and asks which to put back. `GAME="mother 3"` shows only some games | Only the names you choose |
 | `make doubles` | Lists games you have in several versions, and asks which to keep | Moves the others to `ROMs originals` |
+| `make originals` | Lists what's in `ROMs originals`, checks which ones the finished game holds completely, and asks which of those to delete | **Yes**, only the ones you choose |
 | `make playlists` | Writes an `.m3u` for each game with several discs, so you can swap them | Adds `.m3u` files |
 | `make patch` | Applies an `.ips`, `.ups` or `.bps` patch to a copy of a game | Adds the patched game |
 
@@ -116,7 +118,7 @@ Click a group to open it. `make` lists them all in your terminal.
 
 | Command | What it does | Changes files? |
 |---|---|---|
-| `make sync` | Copies those to the handheld's built-in storage over USB, and checks every copy | Adds files to the handheld |
+| `make sync` | Copies those to the handheld over USB, and checks every copy. `CARD=1` switches to its microSD card, `CARD=0` back to built-in storage | Adds files to the handheld |
 | `make pull` | Copies games that are only on the handheld to your PC, and checks every copy | Adds games here |
 | `make space` | Shows how full the handheld is, and whether the rest of your list fits. `LEAVE="xbox"` keeps something off it, `COPY="xbox"` allows it again | Only `.not-synced.txt` |
 | `make plugins` | Lets some PSP games use the right stick, in PPSSPP on the handheld | Adds files to the handheld |

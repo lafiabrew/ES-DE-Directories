@@ -22,6 +22,7 @@ class FakeHandheld:
     """Runs the handheld's commands here, with a folder in place of /sdcard and of its temporary folder."""
 
     def __init__(self, folder):
+        self.device = "/sdcard/ROMs"
         self.sdcard, self.adb = folder / "sdcard", folder / "adb"
         self.sdcard.mkdir()
         (folder / "tmp").mkdir()
@@ -143,6 +144,75 @@ class LibraryTest(Case):
         code, output = self.run_tool("health")
         self.assertEqual(code, 1)
         self.assertIn("This copy is good", output)
+
+    def test_a_renamed_game_is_still_checked_for_damage(self):
+        self.run_tool("health")
+        new = self.game.with_name("New name.chd")
+        self.game.rename(new)
+        self.assertIn("renamed", self.run_tool("health")[1])
+        self.rot(new)
+        code, output = self.run_tool("health")
+        self.assertEqual(code, 1, output)
+        self.assertIn("DAMAGED", output)
+
+    def test_a_renamed_game_that_was_damaged_is_not_backed_up(self):
+        self.run_tool("health")
+        new = self.game.with_name("New name.chd")
+        self.game.rename(new)
+        self.rot(new)
+        code, output = self.run_tool("backup", str(self.drive))
+        self.assertEqual(code, 1, output)
+        self.assertEqual([path for path in self.drive.rglob("New name.chd")], [])
+
+    def test_a_backup_that_vanished_is_read_again(self):
+        self.run_tool("backup", str(self.drive))
+        self.run_tool("health")
+        away = self.drive.with_name("away")
+        real = library.Record.check
+
+        def check(record, name, path):
+            if self.drive.exists():
+                self.drive.rename(away)
+            elif name == list(library.library(self.root))[-1]:
+                raise KeyboardInterrupt
+            return real(record, name, path)
+        (self.psx / "Z.chd").write_bytes(b"last")
+        with mock.patch.object(library.Record, "check", check):
+            self.run_tool("health")
+        away.rename(self.drive)
+        self.rot(self.copy)
+        self.assertEqual(self.run_tool("health")[0], 1)
+
+    def test_a_bios_file_with_the_same_size_and_date_is_not_a_rename(self):
+        folder = self.root / "bios"
+        folder.mkdir(exist_ok=True)
+        (folder / "a.bin").write_bytes(b"one")
+        os.utime(folder / "a.bin", (1e9, 1e9))
+        self.run_tool("health")
+        (folder / "a.bin").unlink()
+        (folder / "b.bin").write_bytes(b"two")
+        os.utime(folder / "b.bin", (1e9, 1e9))
+        self.assertEqual(self.run_tool("health")[0], 0)
+
+    def test_a_check_that_was_stopped_carries_on(self):
+        for name in ("A.chd", "Z.chd"):
+            (self.psx / name).write_bytes(name.encode())
+        real, seen = library.Record.check, []
+
+        def check(record, name, path):
+            if len(seen) == 2:
+                raise KeyboardInterrupt
+            seen.append(name)
+            return real(record, name, path)
+        with mock.patch.object(library.Record, "check", check):
+            try:
+                self.run_tool("health")
+            except KeyboardInterrupt:
+                pass
+        code, output = self.run_tool("health")
+        self.assertEqual(code, 0, output)
+        self.assertIn("Carrying on with the last check, which found 2 files good.", output)
+        self.assertNotIn("Carrying on", self.run_tool("health")[1])
 
     def test_a_damaged_game_is_not_backed_up(self):
         self.run_tool("health")

@@ -110,6 +110,9 @@ RetroArch only logs in when a game starts, so a wrong password shows up late.
 ## Discs of other consoles
 
 - **To turn a Dreamcast `.chd` back into its tracks, use `chdman extractcd` with `-sb`.** Without it, chdman 0.285 stops with an error, and the `.gdi` it can write moves the gaps between tracks.
+- **The Redump lists at libretro have one track per disc.** For Dreamcast that's usually track 3, for the others track 1. So a `.chd` is turned back into all its tracks, and any of them may match. This named all 8 of our PlayStation `.chd` files.
+- **`dolphin-tool verify -a sha1` gives the checksum of the original disc** for an `.rvz`, and it's the one in the Redump list. It matched 57 of our 65 GameCube games. For the other 8 it said that some of the data could not be read. Ubuntu 26.04 has it in `dolphin-emu`, in `/usr/games`.
+- **Copying devices added a header to some cartridge games:** 512 bytes for some SNES files, which the list leaves out, and 16 bytes that start with `NES`, which the list has for some games and not for others. Nintendo 64 games are listed in the `.z64` byte order.
 - **`dolphin-tool` accepts files that aren't GameCube or Wii discs**, with only a warning. So check the header first.
 - **A program over USB can't read a file that an app made private.** DuckStation makes its memory cards that way. Cards you put there yourself with `chmod 666` can be read.
 

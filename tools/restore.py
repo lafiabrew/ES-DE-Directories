@@ -75,6 +75,8 @@ def restore(handheld, root, now, ask=input):
         return 0
     for name in sorted(wanted):
         print(f"  {'REPLACE ' if name in now_there else 'add     '} {name}")
+    if any(device_path(name).startswith("ROMs/") for name in wanted) and handheld.shell("[ -d /sdcard/ROMs ] && echo yes || true") != "yes":
+        raise Problem("These saves belong in /sdcard/ROMs, which isn't there. If your games are on a microSD card now, copy them there by hand.")
     if is_open(handheld, label):
         raise Problem(f"{APPS[label]} is open, and could save over this. Close it fully, then run make restore again.")
     if ask(f"Put {count(len(wanted), 'file')} back? What's there now is backed up first. Type yes: ").strip().lower() != "yes":
@@ -98,7 +100,7 @@ def restore(handheld, root, now, ask=input):
 def main(args=None, root=ROOT):
     argparse.ArgumentParser(description=__doc__).parse_args(args)
     try:
-        return restore(Handheld(), root, datetime.datetime.now())
+        return restore(Handheld(None), root, datetime.datetime.now())
     except (Problem, OSError) as error:
         print(f"Stopped: {error}")
         return 1

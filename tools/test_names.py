@@ -197,7 +197,7 @@ class NamesTest(unittest.TestCase):
     def test_most_systems_go_by_the_whole_file(self):
         """This also covers any system added to systems.py, unless it needs its own way of reading."""
         renames = {}
-        for system in set(COVERED) - {"ps2", "psp", "psx"}:
+        for system in set(COVERED) - {"ps2", "psp", "psx", "gc", "wii", "dreamcast", "saturn", "segacd"}:
             for kind in SYSTEMS[system].games:
                 for number in range(len(SYSTEMS[system].lists)):
                     file, name, data = f"{system}/{kind[1:]}{number}{kind}", f"Cats for {kind[1:]} {number} (USA)", os.urandom(5000)
@@ -215,11 +215,66 @@ class NamesTest(unittest.TestCase):
         output = self.assert_renamed({"xbox/full.iso": "xbox/Cats (USA).iso"}, says="unknown  trimmed.iso")
         self.assertIn("problem  something else.iso: not an Xbox disc", output)
 
-    def test_psx_games_in_chd_form_are_counted_not_called_unknown(self):
+    def test_a_tool_that_is_missing_leaves_those_games_out(self):
         self.add("psx/one.chd", CATS)
-        self.add("psx/two.CHD", DOGS)
-        output = self.assert_renamed({}, says="\n  2 .chd files can't be recognised this way\n")
-        self.assertNotIn("unknown", output)
+        self.add("gc/two.rvz", DOGS)
+        with mock.patch.object(names, "program", return_value=None):
+            output = self.assert_renamed({}, says="psx: 1 game not checked, because that needs chdman")
+        self.assertIn("gc: 1 game not checked, because that needs dolphin-tool", output)
+
+    @unittest.skipUnless(shutil.which("chdman"), "needs chdman")
+    def test_a_cd_goes_by_the_track_in_the_list(self):
+        def shrink(name, *tracks):
+            with tempfile.TemporaryDirectory() as folder:
+                cue = ""
+                for number, data in enumerate(tracks, 1):
+                    Path(folder, f"{number}.bin").write_bytes(data)
+                    cue += f'FILE "{number}.bin" BINARY\n  TRACK {number:02} {"MODE1/2352" if number == 1 else "AUDIO"}\n    INDEX 01 00:00:00\n'
+                Path(folder, "a.cue").write_text(cue)
+                subprocess.run(["chdman", "createcd", "-i", Path(folder, "a.cue"), "-o", self.root / name], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        cats, dogs, birds, song = (os.urandom(2352 * 400) for _ in range(4))
+        shrink("saturn/c.chd", cats, song)
+        shrink("saturn/changed.chd", cats[:-1] + bytes([cats[-1] ^ 1]), song)
+        shrink("saturn/b.chd", birds)
+        shrink("saturn/Dogs (Europe).chd", dogs)
+        self.add("saturn/broken.chd", CATS)
+        self.list_game("saturn", "Cats (USA)", cats)
+        for name in ("Birds (USA)", "Birds (Japan)"):
+            self.list_game("saturn", name, birds)
+        for name in ("Dogs (USA)", "Dogs (Europe)"):
+            self.list_game("saturn", name, dogs)
+        output = self.assert_renamed({"saturn/c.chd": "saturn/Cats (USA).chd"}, says="unknown  changed.chd")
+        self.assertIn("problem  b.chd: its disc is the same as in Birds (Japan) and Birds (USA)", output)
+        self.assertIn("problem  broken.chd: chdman can't read it", output)
+        self.assertNotIn("Dogs", output)
+
+    def test_a_gamecube_game_goes_by_what_dolphin_says(self):
+        tool = self.root / "dolphin-tool"
+        tool.write_text(f"#!/bin/sh\ncase \"$*\" in *good*) echo {sha1(CATS)} ;; *silent*) ;; *odd*) echo {sha1(DOGS)} ;; *) exit 1 ;; esac\n")
+        tool.chmod(0o755)
+        for name in ("good", "silent", "odd", "bad"):
+            self.add(f"gc/{name}.rvz", os.urandom(50))
+        self.list_game("gc", "Cats (USA)", CATS)
+        with mock.patch.object(names, "program", return_value=str(tool)):
+            output = self.assert_renamed({"gc/good.rvz": "gc/Cats (USA).rvz"}, says="unknown  odd.rvz")
+        self.assertIn("problem  silent.rvz: dolphin-tool gave no checksum", output)
+        self.assertIn("problem  bad.rvz: dolphin-tool can't read it", output)
+
+    def test_cartridges_match_with_a_header_or_another_byte_order(self):
+        nes, snes = os.urandom(4096), os.urandom(4096)
+        z64 = bytes.fromhex("80371240") + os.urandom(4092)
+        v64 = b"".join(z64[i + 1:i + 2] + z64[i:i + 1] for i in range(0, 4096, 2))
+        n64 = b"".join(z64[i:i + 4][::-1] for i in range(0, 4096, 4))
+        for system, data in (("nes", nes), ("snes", snes), ("n64", z64)):
+            self.list_game(system, f"Cats {system} (USA)", data)
+        self.add("nes/a.nes", b"NES\x1a" + bytes(12) + nes)
+        self.add("snes/a.smc", bytes(512) + snes)
+        self.add("snes/changed.smc", bytes(512) + snes[:-1] + bytes([snes[-1] ^ 1]))
+        self.add("n64/a.z64", z64)
+        self.assert_renamed({"nes/a.nes": "nes/Cats nes (USA).nes", "snes/a.smc": "snes/Cats snes (USA).smc", "n64/a.z64": "n64/Cats n64 (USA).z64"}, says="unknown  changed.smc")
+        for kind, data in (("v64", v64), ("n64", n64)):
+            self.add(f"n64/b.{kind}", data)
+            self.assert_renamed({f"n64/b.{kind}": f"n64/Cats n64 (USA).{kind}"})
 
     def test_folders_without_games_are_skipped_silently(self):
         (self.root / "psx").rmdir()

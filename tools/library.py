@@ -4,6 +4,8 @@ Neither command ever replaces or deletes a game. The checksums are kept in .chec
 """
 
 import argparse
+import time
+import collections
 import datetime
 import json
 import shutil
@@ -26,11 +28,38 @@ class Record:
         data = json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
         self.files, self.backup = data.get("files", {}), data.get("backup")
         self.finished = data.get("finished")  # When a backup last got everything across.
+        self.round = data.get("round")  # A check that isn't finished: when it began, with which backup, and what's done.
 
     def save(self):
         temp = self.path.with_name(f"{RECORD}.part")
-        temp.write_text(json.dumps({"backup": self.backup, "finished": self.finished, "files": self.files}, indent=0), encoding="utf-8")
+        temp.write_text(json.dumps({"backup": self.backup, "finished": self.finished, "round": self.round, "files": self.files}, indent=0), encoding="utf-8")
         temp.replace(self.path)
+
+    def follow(self, files):
+        """Keep what's known about a file that got another name. Renaming doesn't change its size or date, down to the nanosecond."""
+        here = collections.defaultdict(list)
+        for name, path in files.items():
+            if name not in self.files and not name.startswith(("bios/", "saves/")):  # Those can share a size and an old date.
+                stat = path.stat()
+                here[name.split("/")[0], stat.st_size, stat.st_mtime_ns].append(name)
+        gone = collections.defaultdict(list)
+        for name, (size, modified, _) in self.files.items():
+            if name not in files:
+                gone[name.split("/")[0], size, modified].append(name)
+        for key, old in gone.items():
+            if len(old) == len(here[key]) == 1:
+                self.files[here[key][0]] = self.files.pop(old[0])
+                yield old[0], here[key][0]
+
+    def carry_on(self, target):
+        """The files that an unfinished check already found good, as {name: [size, date]}. Starts a new check if it's old, or was with another backup."""
+        now = time.time()
+        if target:  # Another drive can have the same letter.
+            stat = target.stat()
+            target = [str(target), stat.st_dev, stat.st_ino]
+        if not self.round or self.round["backup"] != target or now - self.round["began"] > 7 * 24 * 3600:
+            self.round = {"began": now, "backup": target, "done": {}}
+        return self.round["done"]
 
     def check(self, name, path):
         """Read a file in full. Returns "new", "same", "changed" (saved again since) or "DAMAGED"."""
@@ -48,6 +77,12 @@ def library(root):
     for label, folder in (("bios", root / "bios"), ("saves", folder_for(root))):
         files |= {f"{label}/{path.relative_to(folder).as_posix()}": path for path in sorted(folder.rglob("*")) if path.is_file() and ".part" not in str(path)}
     return files
+
+
+def is_done(done, name, path):
+    """Whether this check already read a file, and it wasn't saved again since."""
+    stat = path.stat()
+    return tuple(done.get(name, ())) == (stat.st_size, stat.st_mtime_ns)
 
 
 def not_backed_up(files, target):
@@ -87,6 +122,8 @@ def back_up(root, record, to):
         return 1
     print("".join(f"{line}\n" for line in unknown_folders(root)), end="")
     files = library(root)
+    for _ in record.follow(files):  # So that a renamed game is still compared with its earlier checksum.
+        pass
     missing = {name: path for name, path in files.items() if not (target / name).exists()}
     size = sum(path.stat().st_size for path in missing.values())
     print(f"{target}: {len(files) - len(missing)} already there, {len(missing)} to copy ({size / 1e9:.1f} GB)", flush=True)
@@ -124,7 +161,14 @@ def check_health(root, record):
     if target and not target.is_dir():
         print(f"  The backup in {target} isn't there now, so only this copy is checked.")
         target = None
+    for old, new_name in record.follow(files):
+        print(f"  renamed  {old} to {new_name.split('/', 1)[1]}")
+    done = record.carry_on(target)
+    if skipped := sum(is_done(done, name, path) for name, path in files.items()):
+        print(f"Carrying on with the last check, which found {count(skipped, 'file')} good.", flush=True)
     for number, (name, path) in enumerate(files.items(), 1):
+        if is_done(done, name, path):
+            continue
         verdict = record.check(name, path)
         new += verdict == "new"
         if verdict == "changed":
@@ -137,6 +181,8 @@ def check_health(root, record):
         elif copy and copy.exists() and not copy_good:
             damaged += 1
             print(f"  DAMAGED  {copy}, or it's another version. This copy is good", flush=True)
+        elif target is None or copy_good:  # A copy that couldn't be read has to be looked at again.
+            done[name] = record.files[name][:2]
         if number % 50 == 0:
             record.save()
     record.save()
@@ -144,8 +190,9 @@ def check_health(root, record):
     for name in gone:
         print(f"  gone     {name}: it was here at an earlier check")
         del record.files[name]
+    record.round = None
     record.save()
-    print(f"Done: {count(len(files) - new, 'file')} compared with an earlier check, {new} recorded for the next one. {damaged} damaged.")
+    print(f"Done: {count(len(files) - new - skipped, 'file')} compared with an earlier check, {new} recorded for the next one. {damaged} damaged.")
     return 1 if damaged else 0
 
 

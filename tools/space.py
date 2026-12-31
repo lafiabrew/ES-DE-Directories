@@ -9,7 +9,7 @@ import collections
 
 import vimm
 from roms import count
-from sync import DEVICE, LEFT_OUT, Handheld, Problem, is_left_out, left_out, ready_games
+from sync import LEFT_OUT, Handheld, Problem, chosen, is_left_out, left_out, ready_games
 from systems import ROOT, SYSTEMS
 
 SPARE = 20e9  # Bytes to keep free, for saves and updates.
@@ -35,7 +35,7 @@ def still_coming(root, skip):
 def show(handheld, root):
     there, number = collections.Counter(), collections.Counter()
     names = set()
-    for path, size in handheld.files(DEVICE).items():
+    for path, size in handheld.files(handheld.device).items():
         folder, _, rest = path.partition("/")
         if rest:
             there[folder] += size
@@ -68,7 +68,7 @@ def main(args=None, root=ROOT):
         change(root, options.leave, options.copy)
         print(f"make sync now leaves off: {', '.join(left_out(root)) or 'nothing'}. What's on the handheld already stays there.")
     try:
-        return show(Handheld(), root)
+        return show(Handheld(chosen(root)), root)
     except Problem as error:
         print(error)
         return 1

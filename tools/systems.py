@@ -37,12 +37,20 @@ SYSTEMS = {
     "psx": System((".chd", ".pbp"), ("redump/Sony - PlayStation.dat",), chd=("createcd",)),
     "wiiu": System((".wua",)),
     # Not tried on the handheld yet. Every result is still compared with the original disc.
-    "gc": System((".rvz",), rvz=True),
-    "wii": System((".rvz",), rvz=True),
-    "dreamcast": System((".chd",), chd=("createcd",)),
-    "saturn": System((".chd",), chd=("createcd",)),
-    "segacd": System((".chd",), chd=("createcd",)),
+    "gc": System((".rvz",), ("redump/Nintendo - GameCube.dat",), rvz=True),
+    "wii": System((".rvz",), ("redump/Nintendo - Wii.dat",), rvz=True),
+    "dreamcast": System((".chd",), ("redump/Sega - Dreamcast.dat",), chd=("createcd",)),
+    "saturn": System((".chd",), ("redump/Sega - Saturn.dat",), chd=("createcd",)),
+    "segacd": System((".chd",), ("redump/Sega - Mega-CD - Sega CD.dat",), chd=("createcd",)),
     "n3ds": System((".3ds", ".cci", ".cxi", ".3dsx", ".zcci", ".zcxi", ".z3dsx")),
+    # Cartridges are only unpacked. Not tried on the handheld yet.
+    "nes": System((".nes",), ("no-intro/Nintendo - Nintendo Entertainment System.dat",)),
+    "snes": System((".sfc", ".smc"), ("no-intro/Nintendo - Super Nintendo Entertainment System.dat",)),
+    "n64": System((".z64", ".n64", ".v64"), ("no-intro/Nintendo - Nintendo 64.dat",)),
+    "nds": System((".nds",), ("no-intro/Nintendo - Nintendo DS.dat",)),
+    "genesis": System((".md", ".gen"), ("no-intro/Sega - Mega Drive - Genesis.dat",)),
+    "mastersystem": System((".sms",), ("no-intro/Sega - Master System - Mark III.dat",)),
+    "gamegear": System((".gg",), ("no-intro/Sega - Game Gear.dat",)),
     "xbox": System((".iso", ".xiso"), ("redump/Microsoft - Xbox.dat",)),
 }
 

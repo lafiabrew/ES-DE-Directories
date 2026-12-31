@@ -118,6 +118,7 @@ flowchart TD
 | Folder | Takes | Leaves | What happens to the original |
 |---|---|---|---|
 | `gb`, `gbc`, `gba` | `.zip`, `.7z` | The game | **Deleted** |
+| `nes`, `snes`, `n64`, `nds`, `genesis`, `mastersystem`, `gamegear` | `.zip`, `.7z` | The game | **Deleted** |
 | `wiiu` | `.zip`, `.7z` with a `.wua` inside | The `.wua` | **Deleted** |
 | `xbox` | `.zip`, `.7z` with an `.iso` or `.xiso` inside | That file | **Deleted** |
 | `psx`, `saturn`, `segacd`, `dreamcast` | `.zip` or `.7z` with a `.cue` and its `.bin` files | `.chd` | **Deleted** |
@@ -193,9 +194,11 @@ flowchart LR
     saves -->|"make backup"| drive
 ```
 
-**`/sdcard` is the handheld's built-in storage**, despite its name. `make sync` only copies there, and needs a folder called `ROMs`: if there's none, make one in the handheld's Files app. **Is your library on a microSD card?** Put the card in your PC and copy the console folders to it in Explorer. The tools can't check those copies.
+**`/sdcard` is the handheld's built-in storage**, despite its name. `make sync` copies there, and needs a folder called `ROMs`: if there's none, make one in the handheld's Files app.
 
-Games go to `/sdcard/ROMs/<system>`. Your whole `bios` folder goes to `/sdcard/ROMs/bios`, so [point your emulators there](consoles.md#bios-files). Nothing on the handheld is ever replaced or deleted, and you can unplug it at any time: the next `make sync` carries on.
+**Is your library on a microSD card?** Leave the card in the handheld, and run `make sync CARD=1` once. From then on `make sync`, `make compare`, `make pull` and `make space` use the `ROMs` folder on the card. If the card is out, they stop, and don't fall back to built-in storage. `make sync CARD=0` switches back. We haven't tried this on a real card yet, so check the first game yourself.
+
+Games go to `/sdcard/ROMs/<system>`, or the same folder on the card. Your whole `bios` folder goes to `bios` beside them, so [point your emulators there](consoles.md#bios-files). Nothing on the handheld is ever replaced or deleted, and you can unplug it at any time: the next `make sync` carries on.
 
 **Are the games on the handheld, but not on your PC?** Run `make pull`. It copies the ones your PC doesn't have, replaces nothing, and leaves the handheld as it is. After that, `make backup` includes them. Saves aren't games: `make saves` copies those.
 
@@ -226,15 +229,15 @@ Games installed on a 3DS are locked to that console, so copying them off the car
 
 - **`make saves` only reads from the handheld**, and never replaces an earlier backup. It covers DuckStation, ARMSX2, Dolphin, PPSSPP, RetroArch and hakuX.
 - **Close hakuX before `make saves`.** It keeps all Xbox saves on one virtual hard drive, and a copy made while it's open may be incomplete.
-- **It only looks in [these folders](consoles.md#saves).** If it finds nothing for an emulator it knows, it names that emulator. Its saves may then be somewhere else, such as on a microSD card, so back those up from the app itself. If it did find some saves for an app, it can't tell whether there are more elsewhere.
+- **It only looks in [these folders](consoles.md#saves).** If it finds nothing for an emulator it knows, it names that emulator. Its saves may then be somewhere else, such as on a microSD card, so back those up from the app itself. If you chose a card for `make sync`, it also tells you when there are saves beside the games on it. If it did find some saves for an app, it can't tell whether there are more elsewhere.
 - **Azahar (3DS) and Fractal (Wii U) aren't covered.** Back those up from the app itself.
 - **Removing an app usually removes its saves.** Before you remove or reset one, run `make saves`, and look in `ROMs saves` to see that they're really there.
 - **Some saves can't be read over USB**, because the emulator keeps them private. DuckStation does this. They're listed by name, so back those up from the emulator itself.
-- **`make backup` covers the [14 console folders](consoles.md#which-app-plays-it), BIOS files and saves.** Other folders, archives that are still waiting and `ROMs originals` aren't in it. It names the other folders that have games in them.
+- **`make backup` covers the [console folders the tools know](consoles.md#which-app-plays-it), BIOS files and saves.** Other folders, archives that are still waiting and `ROMs originals` aren't in it. It names the other folders that have games in them.
 - **`make doctor` says how your backup is doing**: when it last finished, and how many files are missing there or have another size.
 - **In `make backup TO=/mnt/d`, the `d` is the drive's letter.** If you plugged the drive in after opening Ubuntu, WSL may not see it yet. For drive D, this helps: `sudo mkdir -p /mnt/d && sudo mount -t drvfs D: /mnt/d`.
 - **`make backup` never replaces a file.** A game that went bad since an earlier `make health` or `make backup` isn't copied.
-- **The first `make health` only takes note** of what every file looks like. From the second one on, it can find damage. It checks the backup too. A renamed game counts as new, and a check that you stop starts from the beginning.
+- **The first `make health` only takes note** of what every file looks like. From the second one on, it can find damage. It checks the backup too. It recognises a game that you renamed. If you stop a check, the next one within a week carries on.
 
 Backups of your saves are in `ROMs saves`, next to your ROMs folder: one folder per date, and in it one per emulator.
 
@@ -243,9 +246,9 @@ Backups of your saves are in `ROMs saves`, next to your ROMs folder: one folder 
 
 ## Names, discs and versions
 
-`make names` compares each game's contents with the No-Intro and Redump lists, which it fetches from [libretro](https://github.com/libretro/libretro-database) and keeps for 30 days. It reads most games in full, so a big library takes a few minutes. For a PSP or PS2 `.chd` it only reads the checksum inside. To find damage, use `make health`.
+`make names` compares each game's contents with the No-Intro and Redump lists, which it fetches from [libretro](https://github.com/libretro/libretro-database) and keeps for 30 days. It reads most games in full, so a big library takes a while. For a PSP or PS2 `.chd` it only reads the checksum inside. CDs and GameCube and Wii discs take longest, because each one has to be turned back into the original disc. To find damage, use `make health`.
 
-- **Only exact matches are renamed.** Hacks, translations and altered rips are listed, but never touched. For a PSX `.pbp`, that match is the first track of each disc.
+- **Only exact matches are renamed.** Hacks, translations and altered rips are listed, but never touched. For a PSX `.pbp`, that match is the first track of each disc. For a CD `.chd` it's one of its tracks, and the others aren't checked.
 - **It can't name every console.** [See which](consoles.md#what-the-tools-can-do).
 - **Rename before you play.** RetroArch finds a save by the game's file name, so a renamed game needs its save renamed too.
 
@@ -253,6 +256,7 @@ Backups of your saves are in `ROMs saves`, next to your ROMs folder: one folder 
 - **`make undo` only renames games on this PC.** The handheld keeps its copy under the newer name. `make sync` sees that it's the same game, and doesn't add it again.
 - **Hacks and translations:** `make patch GAME="gba/Game.gba" PATCH="/path/to/Hack.bps"` makes a patched copy beside the game. It can't patch a `.chd` or `.rvz`.
 - **Games with several discs:** `make playlists` writes one `.m3u` for each. Open that one, and the emulator can swap discs. The files need `(Disc 1)`, `(Disc 2)` and so on in their names. PS2 games don't get one.
+- **Is `ROMs originals` getting big?** `make originals` checks each `.iso` in there against the finished game, and offers only those that the game holds completely. It asks twice before it deletes anything. An archive is never offered, because it can hold more than the game. After that, the finished game is your only copy, so run `make backup` first.
 - **The same game twice:** `make doubles` lists the versions and asks which to keep. The others move to `ROMs originals`.
 
 ## Both sticks in PSP games
@@ -283,7 +287,7 @@ Both build on TheFloW's [Remastered Controls](https://github.com/TheOfficialFloW
 | `a drive without hard links` | The drive is probably exFAT, so nothing was started | Move your ROMs folder to an NTFS drive |
 | `Something else is copying to the handheld` | Another `make sync`, `make plugins` or `make auto` is busy | Wait until it's done, and try again |
 | A game doesn't start | Often the frontend started another app, or a BIOS is missing | See [Consoles and apps](consoles.md#if-your-frontend-starts-another-app), and run `make bios` |
-| `make sync` says there's no `ROMs` folder | It doesn't create one | Make a folder called `ROMs` in the handheld's built-in storage |
+| `make sync` says there's no `ROMs` folder | It doesn't create one | Make a folder called `ROMs` in the place it names: built-in storage, or the microSD card you chose |
 | A disk is full | Shrinking needs room on the Linux drive too, not only in your ROMs folder | Free some space, and run the command again |
 
 You can stop any command with Ctrl+C and run it again. Unfinished work is never given a game's real name.

@@ -66,6 +66,8 @@ flowchart TD
 | [discs.py](../tools/discs.py), [isos.py](../tools/isos.py) | Shrink discs, and prove that the result holds the identical disc | |
 | [files.py](../tools/files.py) | Saves and moves files without ever replacing one | |
 | [names.py](../tools/names.py) | Finds official names by contents | `make names`, `make rename` |
+| [originals.py](../tools/originals.py) | Proves which originals a finished game holds completely, and deletes the ones you choose | `make originals` |
+| [apps.py](../tools/apps.py) | Compares the emulators on the handheld with the consoles here | `make apps` |
 | [bios.py](../tools/bios.py) | Checks BIOS files | `make bios` |
 | [achievements.py](../tools/achievements.py) | Compares fingerprints with RetroAchievements' lists. Keeps those in `~/.cache/rom-achievements`, and the key in `~/.config/rom-tools` | `make achievements` |
 | [sync.py](../tools/sync.py) | Talks to the handheld through `adb` | `make compare`, `make sync`, `make pull` |
@@ -100,12 +102,15 @@ flowchart TD
 
 ## Known limits
 
-- **Only the 14 folders in `SYSTEMS` count**, and only the files directly in them. `make sync` and `make backup` name other folders that have games. `make health` skips them without a word, and none of them mention files in subfolders of the 14.
+- **Only the folders in `SYSTEMS` count**, and only the files directly in them. `make sync` and `make backup` name other folders that have games. `make health` skips them without a word, and none of them mention files in subfolders of the ones they do know.
 - **`make doctor` compares a backup by names and sizes**, which is quick. Only `make health` reads the files.
-- **`make health` knows a file by its name.** After a rename it starts fresh for that game, and `make backup` copies it again. A check that you stop starts over.
+- **`make health` recognises a renamed file by its folder, size and date**, down to the nanosecond, and only if a single file fits. Otherwise it counts as new. `make backup` copies a renamed game again under its new name.
+- **An unfinished `make health` carries on for a week.** After that, or with another backup drive, it starts over, so that no result is older than that.
 - **`make saves` looks in [fixed folders](consoles.md#saves).** It names each emulator it knows and found nothing for. It can't tell when an app has some saves there and others elsewhere, or when the emulator isn't in its list.
 - **On plain Linux, `make auto` can't recognise downloads.** That takes Windows' note of where a file came from.
-- **`make sync` only writes to `/sdcard/ROMs`**, not to a microSD card.
+- **`make sync` writes to one place at a time**: `/sdcard/ROMs`, or the `ROMs` folder on the microSD card you chose. The card was only tried with a pretend handheld in the tests. `make saves` doesn't copy from it, but says so if there are saves beside the games.
+- **A CD's name goes by one track.** The lists have one track of each disc, so `make names` doesn't check the others. If several games share that track, it says so and renames nothing.
+- **`make originals` only offers a loose `.iso`** whose whole checksum is the one inside a finished game. A GameCube or Wii game is found by its name, so it's kept if you renamed the game since. Everything else stays, with the reason.
 - **Work in progress needs room on the Linux drive:** for a disc in an archive, about the unpacked disc plus the result, and for a `.cue` the disc a second time.
 
 `make backup` and `make health` share a list of checksums. If a file's checksum changed while its size and date didn't, it's reported as damaged, and it isn't copied.
@@ -117,6 +122,7 @@ flowchart TD
 | `downloads.txt` | The download list, and what's done |
 | `.checksums.json` | Checksums for `make health`, and where `make backup` goes |
 | `.downloads.jsonl` | The size and duration of every download, one per line, for `make stats` |
+| `.handheld-folder.txt` | The microSD card you chose with `make sync CARD=1`. Without it, built-in storage is used |
 | `.renames.jsonl` | Every `make rename`, one run per line, for `make undo`. Delete it and old names can't be put back |
 | `.not-synced.txt` | What `make space LEAVE=` keeps off the handheld |
 | `../ROMs originals` | Originals that were moved instead of deleted |
@@ -180,7 +186,7 @@ A tool that's already running keeps the code it started with. The background job
 2. Add a row to `SYSTEMS` in [systems.py](../tools/systems.py):
 
    ```python
-   "snes": System((".sfc", ".smc"), ("no-intro/Nintendo - Super Nintendo Entertainment System.dat",)),
+   "pcengine": System((".pce",), ("no-intro/NEC - PC Engine - TurboGrafx 16.dat",)),
    ```
 
    For discs, `chd` is the `chdman` command, `rvz` is for GameCube and Wii, `trim` leaves out extra data after the disc's end, and `cds` is for a DVD console that also had CDs. The Makefile picks the new folder up by itself. If they apply, also add the console to `CONSOLES` in `achievements.py`, `PLAYLISTS` in `sets.py` and `FOLDERS` in `vimm.py`. Many cartridge files have a header or another byte order, and need a reader in `names.py` before their names match.

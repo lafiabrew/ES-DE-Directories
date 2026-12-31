@@ -19,7 +19,7 @@ import saves
 import vimm
 from files import Keep, check_drive
 from roms import count
-from sync import Handheld, Problem
+from sync import Handheld, Problem, chosen
 from systems import ROOT, SYSTEMS
 from windows import linux_path, powershell
 
@@ -38,7 +38,7 @@ def programs(root):
 
 def handheld(root):
     try:
-        device = Handheld()
+        device = Handheld(chosen(root))
     except Problem as error:
         yield NOTE, f"Handheld: {error}"
         return
