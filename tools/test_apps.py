@@ -33,6 +33,11 @@ class AppsTest(Case):
         self.assertIn("  NONE   ps2: we'd start with ARMSX2. RetroArch may", text)
         self.assertIn("No app yet for ps2.", text)
 
+    def test_the_variants_we_picked_are_known(self):
+        text = "\n".join(apps.report({"io.github.rfandango.azahar", "io.github.krystovirus.dolphinduo"}, ["n3ds", "gc"]))
+        self.assertIn("  ok     n3ds: Azahar RF", text)
+        self.assertIn("  ok     gc: Dolphin Duo", text)
+
     def test_it_only_asks_for_the_list(self):
         (self.psx / "a.chd").write_bytes(b"x")
         with mock.patch.object(apps, "Handheld") as handheld:

@@ -48,6 +48,7 @@ EMULATORS = {
     "com.armsx2": ("ARMSX2 (com.armsx2)", ()), "com.armsx2.nightly": ("ARMSX2 nightly", ()), "xyz.aethersx2.android": ("NetherSX2", ()),
     "xyz.aethersx2.tturnip": ("NetherSX2 Turnip", ()), "xyz.aethersx2.cturnip": ("NetherSX2 Turnip Classic", ()),
     "org.dolphinemu.mmjr": ("Dolphin MMJR2", ()), "org.mm.jr": ("Dolphin MMJR", ()),
+    "io.github.krystovirus.dolphinduo": ("Dolphin Duo", ()), "io.github.rfandango.azahar": ("Azahar RF", ()),
     "org.azahar_emu.azahar": ("Azahar", ()), "io.github.azaharplus.android": ("AzaharPlus", ()), "io.github.lime3ds.android": ("Lime3DS", ()),
     "io.github.mandarine3ds.mandarine": ("Mandarine", ()), "org.citra.citra_emu": ("Citra", ()), "org.citra.emu": ("Citra MMJ", ()),
     "dev.dfd.fractal": ("Fractal", ()), "info.cemu.cemu": ("Cemu", ()), "info.cemu.Cemu": ("Cemu", ()), "com.izzy2lost.x1box": ("X1-Box", ()),
