@@ -9,6 +9,8 @@ Read [docs/how-it-works.md](docs/how-it-works.md) before you change code, and [d
 - Delete, rename or replace a game, save, BIOS file or original, unless the person asked for exactly that.
 - Run `git clean -x`, `git clean -X` or `git stash --all`. They remove ignored files, which are the games.
 - Commit games, BIOS files, saves, `downloads.txt` or `.renames.jsonl`. `.gitignore` lists what's allowed, and ignores the rest. Don't get around it with `git add -f`.
+- Run `make undo` or `make originals` and answer their questions yourself. `make undo` renames games, and `make originals` deletes files for good. The person chooses.
+- Run `make stop` from a scratch copy to clean up after a test. All copies share one lock in `/var/tmp/rom-tools`, so it stops the person's real job.
 - Try to solve or avoid a site's check for a person. The person answers it.
 - Weaken a check so that something passes. If a result can't be proven, raise `Keep`.
 - Add `bios` or an arcade folder to `SYSTEMS`.
@@ -23,10 +25,10 @@ make status            # what's waiting
 
 | Command | Safe to run at any time? |
 |---|---|
-| `make`, `make status`, `make gaps`, `make names`, `make bios`, `make achievements`, `make compare`, `make progress`, `make report`, `make stats`, `make doctor`, `make space` without `LEAVE` or `COPY`, `make test` | Yes. They don't change games or the handheld |
+| `make`, `make status`, `make gaps`, `make names`, `make bios`, `make achievements`, `make compare`, `make progress`, `make report`, `make stats`, `make doctor`, `make apps`, `make space` without `LEAVE` or `COPY`, `make test` | Yes. They don't change games or the handheld |
 | `make health`, `make saves`, `make playlists`, `make queue`, `make titles` | They only add notes, backups or lists |
 | `make sync`, `make pull`, `make plugins`, `make backup`, `make cards`, `make patch`, `make startup` | They add files to a device, drive or this folder. Ask first |
-| `make <folder>`, `make auto`, `make download`, `make rename`, `make doubles`, `make restore`, `make stop` | They move, rename or delete files, or interrupt a job. Only when asked |
+| `make <folder>`, `make auto`, `make download`, `make rename`, `make undo`, `make doubles`, `make originals`, `make restore`, `make stop` | They move, rename or delete files, or interrupt a job. Only when asked |
 
 ## Changing the tools
 
