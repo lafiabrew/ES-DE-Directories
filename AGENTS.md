@@ -38,6 +38,6 @@ make status            # what's waiting
 4. Add a test in `tools/test_*.py`, and run `make test`. Mention any skipped tests.
 5. A new file must be added to `.gitignore`, except for `tools/*.py`.
 6. Keep the docs right: a new command goes in the README's table, and anything learned goes in `docs/notes.md`. Say what was really tried, and what wasn't.
-7. Commit only when asked, and only your own changes.
+7. Commit and push finished work once `make test` passes, and only your own changes. First check that they hold no games, saves, keys or personal paths.
 
 Adding a console is one row: see [Add a console](docs/how-it-works.md#add-a-console).
