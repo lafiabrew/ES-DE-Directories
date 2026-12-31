@@ -69,7 +69,7 @@ flowchart TD
 | [originals.py](../tools/originals.py) | Proves which originals a finished game holds completely, and deletes the ones you choose | `make originals` |
 | [apps.py](../tools/apps.py) | Compares the emulators on the handheld with the consoles here | `make apps` |
 | [bios.py](../tools/bios.py) | Checks BIOS files | `make bios` |
-| [achievements.py](../tools/achievements.py) | Compares fingerprints with RetroAchievements' lists. Keeps those in `~/.cache/rom-achievements`, and the key in `~/.config/rom-tools` | `make achievements` |
+| [achievements.py](../tools/achievements.py) | Compares fingerprints with RetroAchievements' lists. Keeps those in `~/.cache/rom-achievements`, and the key and username in `~/.config/rom-tools` | `make achievements` |
 | [sync.py](../tools/sync.py) | Talks to the handheld through `adb` | `make compare`, `make sync`, `make pull` |
 | [saves.py](../tools/saves.py) | Backs up the handheld's saves | `make saves` |
 | [restore.py](../tools/restore.py) | Puts a backup of the saves back | `make restore` |
@@ -85,7 +85,10 @@ flowchart TD
 | [startup.py](../tools/startup.py) | Writes `ROM queue.cmd` in the Windows Startup folder, which runs `auto.py hold` | `make startup` |
 | [doctor.py](../tools/doctor.py) | Checks the setup | `make doctor` |
 | [patch.py](../tools/patch.py) | Applies patches. `.ups` and `.bps` have checksums for the game and the result, `.ips` has none | `make patch` |
-| [windows.py](../tools/windows.py) | Notifications on Windows | |
+| [wanted.py](../tools/wanted.py) | Matches your Want to Play list with Vimm's pages, by the releases RetroAchievements lists | `make wanted` |
+| [programs.py](../tools/programs.py) | Knows what each program's package is called, and installs the missing ones after asking | `make setup` |
+| [windows.py](../tools/windows.py) | Notifications and browser windows on Windows | |
+| [linux.py](../tools/linux.py) | Finds the browser on Linux, and reads where a download came from in its history | |
 | [gaps.py](../tools/gaps.py) | Says what the tools can't do yet | `make gaps` |
 
 ## Promises, and where they're kept
@@ -107,7 +110,7 @@ flowchart TD
 - **`make health` recognises a renamed file by its folder, size and date**, down to the nanosecond, and only if a single file fits. Otherwise it counts as new. `make backup` copies a renamed game again under its new name.
 - **An unfinished `make health` carries on for a week.** After that, or with another backup drive, it starts over, so that no result is older than that.
 - **`make saves` looks in [fixed folders](consoles.md#saves).** It names each emulator it knows and found nothing for. It can't tell when an app has some saves there and others elsewhere, or when the emulator isn't in its list.
-- **On plain Linux, `make auto` can't recognise downloads.** That takes Windows' note of where a file came from.
+- **On plain Linux, downloads are recognised by the browser's history.** That works for Edge, Chrome, Chromium and Brave, and was only tried with made-up histories. The tools can't see what a page says there, so `make auto` goes on to the next page after an hour without progress, even if a check for a person is waiting.
 - **`make sync` writes to one place at a time**: `/sdcard/ROMs`, or the `ROMs` folder on the microSD card you chose. The card was only tried with a pretend handheld in the tests. `make saves` doesn't copy from it, but says so if there are saves beside the games.
 - **A CD's name goes by one track.** The lists have one track of each disc, so `make names` doesn't check the others. If several games share that track, it says so and renames nothing.
 - **`make originals` only offers a loose `.iso`** whose whole checksum is the one inside a finished game. A GameCube or Wii game is found by its name, so it's kept if you renamed the game since. Everything else stays, with the reason.

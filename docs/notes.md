@@ -38,7 +38,7 @@ Notes from moving games off a PSP and a 3DS and tidying them for ES-DE, in Decem
 | PSX | `chdman createcd` | Yes, in DuckStation |
 | PS2 | `chdman createdvd -hs 16384 -c zstd` | Yes, in ARMSX2. NetherSX2 can't read this kind |
 | Saturn, Sega CD, Dreamcast | `chdman createcd` | Not tried yet |
-| GameCube, Wii | `dolphin-tool convert -f rvz -b 131072 -c zstd -l 5` | Not tried yet |
+| GameCube, Wii | `dolphin-tool convert -f rvz -b 131072 -c zstd -l 5` | 8 GameCube discs shrunk, and all matched the Redump list. Wii not tried yet |
 | Xbox | Not on the PC. hakuX can do it: open the game's menu and choose Convert to XISO | Not tried yet. An `.xiso.iso` that was already made smaller plays |
 
 We measured four PSP games, and all of them converted back to identical ISOs. As `.7z` they took 3.1 GB, as `.chd` 4.0 GB, and as `.iso` 6.3 GB.
@@ -112,6 +112,8 @@ RetroArch only logs in when a game starts, so a wrong password shows up late.
 - **To turn a Dreamcast `.chd` back into its tracks, use `chdman extractcd` with `-sb`.** Without it, chdman 0.285 stops with an error, and the `.gdi` it can write moves the gaps between tracks.
 - **The Redump lists at libretro have one track per disc.** For Dreamcast that's usually track 3, for the others track 1. So a `.chd` is turned back into all its tracks, and any of them may match. This named all 8 of our PlayStation `.chd` files.
 - **`dolphin-tool verify -a sha1` gives the checksum of the original disc** for an `.rvz`, and it's the one in the Redump list. It matched 57 of our 65 GameCube games. For the other 8 it said that some of the data could not be read. Ubuntu 26.04 has it in `dolphin-emu`, in `/usr/games`.
+- **Those 8 were damaged.** Each had between 1 and 18 game files that differed from a good copy, mostly videos and sound. Copies that we rebuilt from new downloads replaced them.
+- **Vimm's GameCube downloads can be `.ciso` files made with NKit 2**, which `make gc` leaves alone. `dolphin-tool` reads them, but gives a checksum that isn't in the Redump list. [nodtool](https://github.com/encounter/nod) 2.0.0-alpha.12 rebuilt the full disc: `nodtool convert game.ciso game.iso`. All 8 matched the list, and `make gc` could then shrink them.
 - **Copying devices added a header to some cartridge games:** 512 bytes for some SNES files, which the list leaves out, and 16 bytes that start with `NES`, which the list has for some games and not for others. Nintendo 64 games are listed in the `.z64` byte order.
 - **`dolphin-tool` accepts files that aren't GameCube or Wii discs**, with only a warning. So check the header first.
 - **A program over USB can't read a file that an app made private.** DuckStation makes its memory cards that way. Cards you put there yourself with `chmod 666` can be read.

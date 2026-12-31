@@ -15,6 +15,8 @@ from pathlib import Path
 import auto
 import discs
 import library
+import linux
+import programs as needed
 import saves
 import vimm
 from files import Keep, check_drive
@@ -29,11 +31,11 @@ LOW = 50e9  # Bytes free, below which it's worth a warning.
 
 def programs(root):
     yield (OK, f"Python {sys.version.split()[0]}") if sys.version_info >= (3, 12) else (FIX, "Python is older than 3.12. Install a newer one")
-    for program, package, why in (("7z", "7zip", "unpacking"), ("chdman", "mame-tools", "shrinking discs")):
-        yield (OK, f"{program} is installed") if discs.program(program) else (FIX, f"{program} is missing, for {why}: sudo apt install {package}")
+    for program in ("7z", "chdman"):
+        yield (OK, f"{program} is installed") if discs.program(program) else (FIX, f"{program} is missing, for {needed.WHY[program]}: {needed.how(program)}, or run make setup")
     if not discs.program("dolphin-tool"):
         waiting = [path for name in ("gc", "wii") if (root / name).is_dir() for path in (root / name).iterdir() if path.suffix.lower() in (".iso", ".7z", ".zip")]
-        yield (FIX if waiting else NOTE), "dolphin-tool is missing, for shrinking GameCube and Wii discs: sudo apt install dolphin-emu"
+        yield (FIX if waiting else NOTE), f"dolphin-tool is missing, for {needed.WHY['dolphin-tool']}: {needed.how('dolphin-tool')}, or run make setup"
 
 
 def handheld(root):
@@ -48,15 +50,15 @@ def handheld(root):
 
 
 def browser(root):
-    if not shutil.which("powershell.exe"):
-        yield NOTE, "This isn't WSL, so the browser wasn't checked"
-        return
     found = vimm.browser_with_add_on()
     if not found:
         yield NOTE, "No browser has the add-on in tools/browser, so you'd click Download yourself. See docs/guide.md"
         return
-    yield OK, f"The add-on is in {'Edge' if found[0] == 'msedge' else 'Chrome'}"
-    data = linux_path(powershell("$env:LOCALAPPDATA")) / ("Microsoft/Edge" if found[0] == "msedge" else "Google/Chrome") / "User Data" / found[1]
+    yield OK, f"The add-on is in {'Edge' if found[0] == 'msedge' else 'Chrome' if found[0] == 'chrome' else Path(found[0]).name}"
+    if not shutil.which("powershell.exe"):
+        data = next(folder / found[1] for program, folder in linux.browsers() if program == found[0] and (folder / found[1]).is_dir())
+    else:
+        data = linux_path(powershell("$env:LOCALAPPDATA")) / ("Microsoft/Edge" if found[0] == "msedge" else "Google/Chrome") / "User Data" / found[1]
     download = json.loads((data / "Preferences").read_text(encoding="utf-8")).get("download", {})
     if download.get("prompt_for_download"):
         yield FIX, "The browser asks where to save every download. Turn that off in its download settings"

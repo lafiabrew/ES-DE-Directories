@@ -106,9 +106,10 @@ class SpaceTest(Case):
 
 class DoctorTest(Case):
     def test_missing_programs_come_with_their_fix(self):
-        with mock.patch.object(doctor.shutil, "which", return_value=None):
+        with mock.patch.object(doctor.shutil, "which", return_value=None), mock.patch.object(doctor.needed, "manager", return_value="apt-get"), \
+                mock.patch.object(doctor.needed.os, "geteuid", return_value=1000):
             found = [*doctor.programs(self.root)]
-        self.assertIn((doctor.FIX, "7z is missing, for unpacking: sudo apt install 7zip"), found)
+        self.assertIn((doctor.FIX, "7z is missing, for unpacking: sudo apt-get install 7zip, or run make setup"), found)
         self.assertEqual(found[-1][0], doctor.NOTE)
 
     def test_a_check_that_breaks_does_not_stop_the_others(self):

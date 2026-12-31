@@ -106,6 +106,7 @@ Click a group to open it. `make` lists them all in your terminal.
 |---|---|---|
 | `make queue` | Lists the [Vimm pages](docs/guide.md#download-from-a-list) you want to download, and adds the ones in `URLS="..."` | Only `downloads.txt` |
 | `make find` | Searches Vimm for the games in `GAMES="gc/Pikmin (USA)"`, and adds the pages that are [certainly the same release](docs/guide.md#find-a-page-by-its-games-name) | Only `downloads.txt` |
+| `make wanted` | Finds the games on your RetroAchievements [Want to Play list](docs/guide.md#download-your-want-to-play-list), and adds them after asking | Only `downloads.txt`. It saves your username and key in `~/.config/rom-tools` |
 | `make titles` | Writes each game's name after its link, from Vimm's public lists | Only `downloads.txt` |
 | `make download` | Opens those pages one by one, and puts each download in its console's folder | Moves the downloads |
 | `make auto` | Does it all [in the background](docs/guide.md#let-it-run-by-itself): downloads the list, gets every game ready, and copies it to the handheld | **Yes** |
@@ -140,10 +141,11 @@ Click a group to open it. `make` lists them all in your terminal.
 </details>
 
 <details>
-<summary><b>Work on the tools</b></summary>
+<summary><b>Set up, and work on the tools</b></summary>
 
 | Command | What it does | Changes files? |
 |---|---|---|
+| `make setup` | Checks which programs the tools need, and installs the missing ones after asking | Installs programs on your PC |
 | `make test` | Tests the tools in throwaway folders | No |
 
 </details>

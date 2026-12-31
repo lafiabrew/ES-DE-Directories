@@ -30,7 +30,7 @@ class Case(unittest.TestCase):
         self.opened, self.on_open, self.title = [], {}, ""
         self.notify = mock.Mock()
         self.ask = mock.Mock(side_effect={"23755": "PSP", "7959": "PS2"}.get)
-        for target, name, new in ((vimm, "ask_console", self.ask), (vimm, "PAUSE", 0), (vimm, "titles", lambda: self.title), (vimm, "notify", self.notify), (vimm, "open_page", self.open_page),
+        for target, name, new in ((vimm, "ask_console", self.ask), (vimm, "PAUSE", 0), (vimm, "titles", lambda *_, **__: self.title), (vimm, "notify", self.notify), (vimm, "open_page", self.open_page),
                                   (vimm, "downloads_folder", lambda: self.inbox), (discs, "WORK", Path(scratch.name) / "work")):
             patch = mock.patch.object(target, name, new)
             patch.start()
@@ -317,7 +317,90 @@ class DownloadTest(Case):
             self.assertEqual(vimm.is_whole(path), expected)
 
 
+class WithoutTitlesTest(Case):
+    def test_a_page_without_a_download_is_given_up_on_when_nobody_can_type(self):
+        with (mock.patch.object(vimm, "sees_titles", return_value=False), mock.patch.object(vimm, "open_page"), mock.patch.object(vimm, "notify"),
+              mock.patch.object(vimm, "titles", return_value=""), mock.patch.object(vimm, "typed", return_value=None), mock.patch.object(vimm, "STALLED", 0),
+              mock.patch.object(vimm, "GIVE_UP", 0), mock.patch.object(vimm.sys, "stdin", mock.Mock(isatty=lambda: False)), self.assertRaises(vimm.Stuck)):
+            vimm.wait(vimm.Item("1", "psp"), self.inbox, {}, False)
+
+
+class MinimizedTest(Case):
+    def setUp(self):
+        super().setUp()
+        self.did = []
+        for name in ("minimized", "sees_titles"):  # As on Windows, wherever the tests run.
+            patch = mock.patch.object(vimm, name, lambda: True)
+            patch.start()
+            self.addCleanup(patch.stop)
+        for name in ("bring_up", "minimize", "close"):
+            patch = mock.patch.object(vimm, name, lambda window, name=name: self.did.append((name, window)))
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.list.write_text(f"{PSP} psp\n")
+
+    def open_page(self, url):
+        super().open_page(url)
+        return 7
+
+    def test_the_window_closes_once_the_file_is_there(self):
+        self.on_open[PSP] = lambda: self.arrive("Game.zip")
+        code, output = self.run_tool("download")
+        self.assertEqual((code, self.did), (0, [("close", 7)]), output)
+
+    def test_the_window_comes_up_for_the_check_and_goes_down_after_it(self):
+        said = iter(["Are you human? Click here", "Are you human? Click here", "Download clicked"])
+
+        def titles(*_, **__):
+            title = next(said, None)
+            if title is None:
+                self.arrive("Game.zip")
+            return title or "Download clicked"
+        with mock.patch.object(vimm, "titles", titles), mock.patch.object(vimm.time, "monotonic", side_effect=range(0, 10**6, 20)):
+            code, output = self.run_tool("download")
+        self.assertEqual((code, self.did), (0, [("bring_up", 7), ("minimize", 7), ("close", 7)]), output)
+        self.assertEqual(self.notify.call_args_list[0].args[0], "Are you human?")
+
+    def test_a_skipped_page_stays_open_because_its_download_may_be_going(self):
+        self.run_tool("download", typed=["s"])
+        self.assertEqual(self.did, [])
+
+    def look(self, titles, typed=()):
+        """Download with these titles, one per look, while each look at the clock is 20 seconds later."""
+        said = iter(titles)
+        with mock.patch.object(vimm, "titles", lambda *_, **__: next(said, "")), mock.patch.object(vimm.time, "monotonic", side_effect=range(0, 10**6, 20)):
+            return self.run_tool("download", typed=typed)[1]
+
+    def test_a_closed_window_is_noticed(self):
+        self.assertIn("its window was closed", self.look([]))
+
+    def test_a_page_without_a_button_is_closed(self):
+        self.assertIn("no Download button", self.look(["No Download button here"]))
+        self.assertEqual(self.did, [("close", 7)])
+
+    def test_titles_of_earlier_pages_dont_count_when_the_window_isnt_found(self):
+        with mock.patch.object(vimm, "open_page", lambda url: None):
+            self.assertIn("its window was closed, or couldn't be found", self.look(["No Download button here"] * 999))
+
+    def test_opening_again_tells_again_about_the_check(self):
+        self.look(["Are you human?"] * 4, typed=[None, None, None, None, None, "", None])
+        self.assertEqual(self.did.count(("bring_up", 7)), 2)
+        self.assertEqual(self.did.count(("close", 7)), 1)
+
+    def test_the_old_window_stays_if_opening_again_fails(self):
+        numbers = iter([7, None])
+        with mock.patch.object(vimm, "open_page", lambda url: next(numbers)):
+            self.look([], typed=[None, ""])
+        self.assertNotIn(("close", 7), self.did)
+
+
 class AddOnTest(unittest.TestCase):
+    def test_minimized_pages_need_the_add_on(self):
+        for add_on, asked, expected in ((None, "1", False), (("msedge", "Default"), "1", True), (("msedge", "Default"), "0", False), (("msedge", "Default"), "", False)):
+            with mock.patch.dict(os.environ, MINIMIZED=asked), mock.patch.object(vimm.shutil, "which", return_value="x"), \
+                    mock.patch.object(vimm, "browser_with_add_on", lambda add_on=add_on: add_on):
+                self.assertEqual(vimm.minimized(), expected)
+
     def test_pages_carry_the_mark_that_the_add_on_looks_for(self):
         with mock.patch.object(vimm.shutil, "which", return_value=None), mock.patch.object(vimm.webbrowser, "open") as browser:
             vimm.open_page(PSP)

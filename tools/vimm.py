@@ -32,10 +32,11 @@ from pathlib import Path
 from typing import NamedTuple
 
 import discs
+import linux
 from archives import ARCHIVES, Zip
 from files import Keep, place, read, sha1, version
 from systems import ROOT, SYSTEMS
-from windows import linux_path, notify, powershell
+from windows import bring_up, close, linux_path, minimize, notify, open_minimized, powershell, window_title, window_titles
 
 LIST = "downloads.txt"
 SECTIONS = ("number", *string.ascii_uppercase)  # How the site splits its public list of each console's games.
@@ -47,6 +48,8 @@ REMIND = 900  # Seconds between notifications about the same check for a person.
 IN_A_ROW = 3  # Pages without a download before stopping, because then something is wrong with all of them.
 HISTORY = ".downloads.jsonl"  # One line per download, for make stats.
 STALLED = 600  # Seconds without progress before giving up on a download that was clicked.
+GIVE_UP = 3600  # Seconds without progress before going on to the next page, where the title can't be read and nobody can type.
+NUDGE = 60  # Seconds without a download before saying so, where the page's title can't be read.
 PAUSE = 2  # Seconds between looks at the Downloads folder, and between questions to the site.
 # Vimm's name for each console, and its folder here.
 FOLDERS = {
@@ -260,6 +263,9 @@ def has_add_on(profile):
 @functools.cache
 def browser_with_add_on():
     """The browser to open pages in, as (program, profile), or None for the default one."""
+    if not shutil.which("powershell.exe"):
+        return next(((program, path.parent.name) for program, folder in linux.browsers() for path in sorted(folder.glob("*/Preferences"))
+                     if has_add_on(path.parent)), None)
     data = linux_path(powershell("$env:LOCALAPPDATA"))
     for program, folder in (("msedge", "Microsoft/Edge/User Data"), ("chrome", "Google/Chrome/User Data")):
         for profile in sorted((data / folder).glob("*/Preferences")):
@@ -268,20 +274,40 @@ def browser_with_add_on():
     return None
 
 
+def minimized():
+    """Whether MINIMIZED=1 was asked for, and can work. Without the add-on, the person has to see the page to click Download."""
+    return os.environ.get("MINIMIZED", "0") not in ("", "0") and bool(shutil.which("powershell.exe")) and bool(browser_with_add_on())
+
+
 def open_page(url):
+    """Open a page. Returns the number of its window if it has a minimized one of its own."""
     url += MARK
+    if minimized():
+        return open_minimized(*browser_with_add_on(), url, "vimm|vault|human|Download (clicked|button)")
+    browser = browser_with_add_on()
     if not shutil.which("powershell.exe"):
-        webbrowser.open(url)
-    elif browser := browser_with_add_on():
+        if browser:
+            subprocess.Popen([browser[0], f"--profile-directory={browser[1]}", url], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+        else:
+            webbrowser.open(url)
+    elif browser:
         powershell(f"Start-Process {browser[0]} -ArgumentList '--profile-directory=\"{browser[1]}\"','{url}'")
     else:
         powershell(f"Start-Process '{url}'")
 
 
-def titles():
-    """The titles of the browser windows, where the add-on says how it went."""
+def sees_titles():
+    """Whether the add-on's reports can be read. Linux has no way that works on every desktop."""
+    return bool(shutil.which("powershell.exe"))
+
+
+def titles(window=None, every=False):
+    """The titles of the browser windows, where the add-on says how it went. Or of one window, or of every one, minimized ones too."""
     if not shutil.which("powershell.exe"):
         return ""
+    if window or every:
+        return window_title(window) if window else window_titles()
     with contextlib.suppress(subprocess.SubprocessError):
         return powershell("(Get-Process msedge,chrome -ErrorAction SilentlyContinue).MainWindowTitle")
     return ""
@@ -295,6 +321,10 @@ def downloads_folder():
         folder = powershell("(New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path")
         if folder:
             return linux_path(folder)
+    elif shutil.which("xdg-user-dir"):
+        folder = subprocess.run(["xdg-user-dir", "DOWNLOAD"], capture_output=True, text=True).stdout.strip()
+        if folder and Path(folder) != Path.home():  # Which is what it says if it doesn't know.
+            return Path(folder)
     return Path.home() / "Downloads"
 
 
@@ -302,25 +332,28 @@ def downloads_folder():
 
 
 def origin_record(path):
-    """What Windows noted about where a file came from. WSL can't read these notes itself."""
+    """What Windows or the browser noted about where a file came from. WSL can't read Windows' notes itself."""
     if shutil.which("powershell.exe") and str(path).startswith("/mnt/"):
         windows = subprocess.run(["wslpath", "-w", path], capture_output=True, text=True, check=True).stdout.strip().replace("'", "''")
         return powershell(f"Get-Content -LiteralPath '{windows}' -Stream Zone.Identifier -ErrorAction SilentlyContinue")
-    return Path(f"{path}:Zone.Identifier").read_text(encoding="utf-8", errors="replace")
+    note = Path(f"{path}:Zone.Identifier")
+    return note.read_text(encoding="utf-8", errors="replace") if note.exists() else linux.origin_record(path)
 
 
 def came_from(path):
-    """Where Windows says a file was downloaded from: "vimm", "elsewhere", or None if it doesn't say. Also the page's number, if known."""
+    """Where Windows or the browser says a file was downloaded from: "vimm", "elsewhere", or None if it doesn't say. Also the page's number, if known."""
     try:
         record = origin_record(path)
     except (OSError, subprocess.SubprocessError):
         return None, None
-    urls = re.findall(r"^(?:HostUrl|ReferrerUrl)=(https?://\S+)", record, re.M)
+    urls = re.findall(r"^(HostUrl|ReferrerUrl)=(https?://\S+)", record, re.M)
     if not urls:
         return None, None
-    hosts = [urllib.parse.urlsplit(url).hostname or "" for url in urls]
-    page = LINK.search(" ".join(urls))
-    return "vimm" if any(f".{host}".endswith(".vimm.net") for host in hosts) else "elsewhere", page and page[1]
+    # A page can link to a file on another site, so the file's own address decides if it's known.
+    file_urls = [url for kind, url in urls if kind == "HostUrl"] or [url for _, url in urls]
+    page = LINK.search(" ".join(url for _, url in urls))
+    ours = all(f".{urllib.parse.urlsplit(url).hostname or ''}".endswith(".vimm.net") for url in file_urls)
+    return "vimm" if ours else "elsewhere", page and page[1]
 
 
 def is_whole(path):
@@ -394,6 +427,7 @@ def wait(item, inbox, before, resumed):
     """
     ignored, unfinished, looks = set(), set(), collections.Counter()
     progress, since, asked, told, shown = arriving(inbox), time.monotonic(), time.monotonic(), None, False
+    window, up, blank = None, False, 0  # The page's own window, with MINIMIZED=1, and whether it was brought up for the person.
     while True:
         unsure = False
         for path, now in archives_in(inbox).items():
@@ -411,29 +445,52 @@ def wait(item, inbox, before, resumed):
                 looks[path] += 1
                 unsure = True
             elif page == item.number or source and not old or confirm(f"  Is {path.name} the {item.folder} game from {item.url}?"):
+                if window:  # Only now: closing the browser's last window can stop a download.
+                    close(window)
                 return path
             else:
                 print(f"  left alone: {path.name}")
                 ignored.add((path, now))
         if not shown and not (resumed and (unsure or arriving(inbox))):
-            open_page(item.url)
+            window = open_page(item.url)
             shown, since = True, time.monotonic()
             continue
         if (answer := typed()) is not None:
             if answer.startswith("s"):
                 return None
-            open_page(item.url)
+            old_window, window, up, told = window, open_page(item.url), False, None
+            if old_window and window:
+                close(old_window)
         if (now := arriving(inbox)) != progress:
             progress, since = now, time.monotonic()
         # An unanswered check for a person is waited for. Only what the add-on reports is given up on.
         if time.monotonic() - max(since, asked) >= min(30, STALLED):
-            asked, said = time.monotonic(), titles()
+            asked, said = time.monotonic(), titles(window, every=minimized())
+            if window and up and "Download clicked" in said:
+                minimize(window)
+                up = False
+            if minimized():
+                if not window and "Are you human" not in said:
+                    said = ""  # Those titles can be of earlier pages.
+                blank = 0 if said else blank + 1
+                if blank > 1 and asked - since >= STALLED:
+                    raise Stuck("its window was closed, or couldn't be found")
+            if not sees_titles() and not sys.stdin.isatty() and asked - since >= GIVE_UP:
+                raise Stuck("nothing was downloaded for an hour")
+            if not sees_titles() and asked - since >= NUDGE and (told is None or asked - told >= REMIND):
+                told = asked
+                notify("Is your browser waiting for you?", f"Nothing is downloading for the {item.folder} game. Look at its page.")
             if "No Download button here" in said:
+                if window:
+                    close(window)
                 raise Stuck("the page has no Download button")
             if "Download clicked" in said and asked - since >= STALLED:
                 raise Stuck("its download stopped, or never started")
             if "Are you human" in said and (told is None or asked - told >= REMIND):
                 told = asked
+                if window:
+                    bring_up(window)
+                    up = True
                 notify("Are you human?", f"Vimm is asking, before the next {item.folder} game. Answer it in your browser.")
         time.sleep(PAUSE)
 
@@ -511,6 +568,22 @@ def add_names(queue, root):
     return 1 if problem else 0
 
 
+def add_page(queue, root, folder, name, number):
+    """Put a page that was found on the list, unless it's been there. Returns whether it was added."""
+    added = False
+    if number in queue.done():
+        print(f"  before   {folder}/{name}  (downloaded before. To get it again, delete its # done line in {LIST}: {PAGE}{number})")
+    elif number in {item.number for item in queue.waiting()}:
+        print(f"  listed   {folder}/{name}  {PAGE}{number}")
+    else:
+        queue.save([*queue.lines(), Item(number, folder, name=name)])
+        added = True
+        print(f"  added    {folder}/{name}  {PAGE}{number}", flush=True)
+    if there := [path.name for path in (root / folder).glob("*") if path.stem == name]:
+        print(f"             {there[0]} is still in {folder}. Move it away before make {folder}, or the new one is kept beside it, unopened")
+    return added
+
+
 def find(queue, root, text):
     """Search the site for games by their file names, and add the pages that are certain."""
     games = [game.strip() for game in re.split(r"[;\n]", text) if game.strip()]
@@ -543,17 +616,7 @@ def find(queue, root, text):
             if len(results) > 10:
                 print(f"             and {len(results) - 10} more")
             continue
-        number = same[0].number
-        if number in queue.done():
-            print(f"  before   {folder}/{name}  (downloaded before. To get it again, delete its # done line in {LIST}: {PAGE}{number})")
-        elif number in {item.number for item in queue.waiting()}:
-            print(f"  listed   {folder}/{name}  {PAGE}{number}")
-        else:
-            queue.save([*queue.lines(), Item(number, folder, name=name)])
-            added += 1
-            print(f"  added    {folder}/{name}  {PAGE}{number}", flush=True)
-        if there := [path.name for path in (root / folder).glob("*") if path.stem == name]:
-            print(f"             {there[0]} is still in {folder}. Move it away before make {folder}, or the new one is kept beside it, unopened")
+        added += add_page(queue, root, folder, name, same[0].number)
     print(f"Added {added} to {LIST}. {unsure} unsure." + (" Next: make download" if added else ""))
     return 1 if unsure else 0
 
@@ -600,6 +663,9 @@ def download(queue, root):
         return 0
     print(f"Watching {inbox}. If a page asks whether you're human, answer it.\n"
           "The add-on in tools/browser then clicks Download. Without it, click that too.\nEnter opens the page again, s and Enter skips it, Ctrl+C stops.\n")
+    if os.environ.get("MINIMIZED", "0") not in ("", "0"):
+        print("Pages open minimized, and come up when you're needed.\n" if minimized() else
+              "MINIMIZED=1 needs Windows, and the add-on in tools/browser. Pages open as usual.\n")
     try:
         tried, stuck = set(), 0
         # The list is read again each time, so links pasted into it in the meantime count too.

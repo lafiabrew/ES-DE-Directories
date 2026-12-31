@@ -195,7 +195,7 @@ def show_progress(root):
         speed = max(sum(now.values()) - sum(before.values()), 0) / 5
         name = max(left, key=lambda item: item.opened).name if left else ""
         print(f"  downloading  {name and name + ', '}{sum(now.values()) / 1e6:,.0f} MB so far, at {speed / 1e6:.1f} MB/s")
-    if "Are you human" in vimm.titles():
+    if "Are you human" in vimm.titles(every=True):
         print("  WAITING FOR YOU: answer the check in your browser")
     for name in SYSTEMS:
         if (root / name).is_dir() and (files := waiting_in(root / name, SYSTEMS[name])):

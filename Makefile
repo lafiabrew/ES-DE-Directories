@@ -4,10 +4,10 @@
 SYSTEMS := $(shell python3 -B tools/systems.py)
 MAKEFLAGS += --keep-going --no-print-directory
 
-export URLS DOWNLOADS LEAVE COPY PATCH HOURS OFF CARD GAMES
+export URLS DOWNLOADS LEAVE COPY PATCH HOURS OFF CARD GAMES MINIMIZED
 TO ?=
 
-.PHONY: help queue find titles download status gaps names rename undo bios achievements compare sync pull space saves restore cards backup health playlists doubles originals apps doctor patch stats report startup auto progress stop plugins test $(SYSTEMS)
+.PHONY: help setup queue find wanted titles download status gaps names rename undo bios achievements compare sync pull space saves restore cards backup health playlists doubles originals apps doctor patch stats report startup auto progress stop plugins test $(SYSTEMS)
 
 help: ## List these commands
 	@awk -F ':.*## ' '/^[a-z0-9]+:.*## / { printf "  make %-13s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -19,6 +19,9 @@ queue: ## List the Vimm pages to download. To add some: make queue URLS="..."
 
 find: ## Search Vimm for games by file name, and add them: make find GAMES="gc/Pikmin (USA)"
 	@python3 -B tools/vimm.py find
+
+wanted: ## Find the games on your RetroAchievements Want to Play list, and add them after asking
+	@python3 -B tools/wanted.py
 
 titles: ## Write each game's name after its link in downloads.txt
 	@python3 -B tools/vimm.py titles
@@ -100,6 +103,9 @@ doubles: ## List games that are here in several versions, and ask which to keep
 
 plugins: ## Let GTA and Metal Gear Solid on PSP use the right stick, in PPSSPP on the handheld
 	@python3 -B tools/plugins.py
+
+setup: ## Install the programs these tools need, after asking
+	@python3 -B tools/programs.py
 
 doctor: ## Check that everything these tools need is in place, and how to fix what isn't
 	@python3 -B tools/doctor.py

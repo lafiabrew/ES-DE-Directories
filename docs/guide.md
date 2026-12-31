@@ -46,12 +46,14 @@ From here on, every command goes in the Ubuntu window, unless it says PowerShell
 sudo apt update && sudo apt install git make python3 7zip mame-tools
 ```
 
-It asks for the password you just made. The last two open `.7z` files and shrink discs. Some commands need one more:
+That line is for Ubuntu and Debian. On Fedora or Arch, install `git`, `make` and Python, and let `make setup` do the rest once you have the tools.
+
+It asks for your password. The last two open `.7z` files and shrink discs. Some commands need one more:
 
 | For | Install |
 |---|---|
 | `make gc`, `make wii` | `sudo apt install dolphin-emu` |
-| Anything that reaches the handheld, such as `make sync` | `adb`. On Windows, run `winget install Google.PlatformTools` in **PowerShell**, because WSL can't reach USB devices |
+| Anything that reaches the handheld, such as `make sync` | `adb`. On Linux, `make setup` installs it. On Windows, run `winget install Google.PlatformTools` in **PowerShell**, because WSL can't reach USB devices |
 
 ### 3. Get a ROMs folder
 
@@ -156,6 +158,7 @@ The add-on only runs on Vimm's game pages, only clicks on pages that `make downl
 - **To see which games they are**, run `make titles`. It writes each name after its link, such as `https://vimm.net/vault/7959 ps2 # Name`. Anything after the `#` is only for you.
 - **You can stop at any time.** A download that's still going can finish, and the next `make download` picks it up.
 - **Your other downloads stay where they are.** Windows records where each file came from. If it has no record, you're asked.
+- **Are the pages in your way?** With the add-on, `make download MINIMIZED=1` or `make auto MINIMIZED=1` opens each page in a small window of its own, minimized. It comes up when the site asks whether you're human, and closes once the file has arrived. It can show for a moment when it opens. `make startup` doesn't use this.
 - **Does your browser save files somewhere else?** Use `make download DOWNLOADS=/mnt/d/Downloads`.
 
 **Is a console not recognised?** Write its folder after the link: `https://vimm.net/vault/23755 psp`.
@@ -172,13 +175,24 @@ Write the folder, then the file's name. Put `;` between games. A page is only ad
 
 **Replacing a damaged game?** The tools never replace a game that's already there. Move the old one out of its folder first, and keep it until the new one works.
 
+### Download your Want to Play list
+
+`make wanted` reads the [Want to Play list](https://retroachievements.org) of your RetroAchievements account, and looks for each game on Vimm. The first time, run it in a terminal: it asks for your username and your web API key, which is in your settings on their site.
+
+It only picks a release that RetroAchievements lists for that game, and prefers USA, then World, then Europe. You see everything it found before anything is added.
+
+- **found**: it can go on your list.
+- **here**: you have a release of this game. `make achievements` says whether it's the right one.
+- **unsure**: no page is certainly the right release. That's always so for games with several discs. Look at the link, and add the page with `make queue`.
+- **skipped**: a hack or homebrew game, or a console these tools don't know.
+
 ## Let it run by itself
 
 `make auto` works through `downloads.txt` in the background. **It also handles every archive you put in the folders yourself**, so run `make status` first. Each game is made ready and copied to the handheld while the next one downloads, and **archives are deleted** just as with `make psp`. If the handheld is connected, it backs up your saves first.
 
-**The downloads need Windows with WSL.** On plain Linux there's no note of where a file came from, so `make download` asks you, and `make auto` can't.
+**On Linux without Windows,** use Edge, Chrome, Chromium or Brave for the downloads. The tools look in the browser's history to see where a file came from. With another browser, such as Firefox, `make download` asks you, and `make auto` can't go on. We've tested this with made-up histories, but haven't downloaded a game that way yet.
 
-- **On Windows, you get a notification** when a page asks whether you're human, when a page is skipped, and when everything is done.
+- **You get a notification** when a page asks whether you're human, when a page is skipped, and when everything is done. Linux can't tell what a page asks, so there it says when nothing is downloading, and moves on after an hour.
 - **`make progress`** shows the time, what landed lately, the speed and roughly when it will be finished. **`make stop`** stops it, and the next `make auto` carries on.
 - **After a restart of your PC**, run `make auto` again, or let `make startup` do that whenever you log in. It only starts if there's something left on the download list.
 - **`make stats`** shows what landed in each of the last 24 hours, the usual speed for each hour, how much is left, and the size of your library.

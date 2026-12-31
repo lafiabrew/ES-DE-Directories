@@ -52,7 +52,7 @@ class Handheld:
         self.device, self.bios = device, f"{device}/bios"
         self.adb = shutil.which("adb") or shutil.which("adb.exe") or next(iter(glob.glob(WINGET)), None)
         if not self.adb:
-            raise Problem("This needs adb. In PowerShell: winget install Google.PlatformTools")
+            raise Problem("This needs adb. " + ("In PowerShell: winget install Google.PlatformTools" if shutil.which("powershell.exe") else "Run make setup"))
         self.check()
 
     def check(self):

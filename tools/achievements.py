@@ -31,7 +31,7 @@ CONSOLES = {"gb": 4, "gba": 5, "gbc": 6, "psx": 12, "ps2": 21, "psp": 41, "gc": 
             "nes": 7, "snes": 3, "n64": 2, "nds": 18, "genesis": 1, "mastersystem": 11, "gamegear": 15}
 GAME_BOY = {".gb": 4, ".gbc": 6}  # Each kind has its own list, and can be in either folder.
 UNREADABLE = (".pbp", ".rvz")  # RAHasher can't open these. The emulators can.
-API = "https://retroachievements.org/API/API_GetGameList.php"
+API = "https://retroachievements.org/API/API_"
 HASHER = "https://github.com/RetroAchievements/RALibretro/releases/download/1.8.5/RAHasher-x64-Linux-1.8.5.zip"
 HASHER_SHA256 = "f72d3dcd207cb05a112c23cf0a59405b3b924d4841a0136804ec73e2345d75db"
 CACHE = Path.home() / ".cache" / "rom-achievements"
@@ -89,21 +89,25 @@ def get_key():
     return key, True
 
 
+def ask_site(what, key, **query):
+    """Ask RetroAchievements something, such as GetGameList."""
+    try:
+        return json.loads(get(f"{API}{what}.php?{urllib.parse.urlencode({**query, 'y': key})}"))
+    except urllib.error.HTTPError as error:
+        if error.code in (401, 403):
+            raise Problem(f"RetroAchievements didn't accept the key. If it's wrong, delete {KEY} and try again") from None
+        raise Problem(f"RetroAchievements answered with error {error.code}. Try again later") from None
+
+
 def get_sets(console, key, fresh=False):
     """List a console's games that have achievements. The list is kept for a day."""
     saved = CACHE / f"{console}.json"
     if not fresh and saved.exists() and time.time() - saved.stat().st_mtime < DAY:
         return json.loads(saved.read_text())
-    try:
-        data = get(f"{API}?{urllib.parse.urlencode({'i': console, 'f': 1, 'h': 1, 'y': key})}")
-    except urllib.error.HTTPError as error:
-        if error.code in (401, 403):
-            raise Problem(f"RetroAchievements didn't accept the key. If it's wrong, delete {KEY} and try again") from None
-        raise Problem(f"RetroAchievements answered with error {error.code}. Try again later") from None
-    sets = json.loads(data)
+    sets = ask_site("GetGameList", key, i=console, f=1, h=1)
     if not isinstance(sets, list):
         raise Problem("RetroAchievements sent something other than a list of games")
-    save(saved, data)
+    save(saved, json.dumps(sets).encode())
     return sets
 
 
