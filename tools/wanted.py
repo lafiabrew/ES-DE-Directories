@@ -10,6 +10,7 @@ import sys
 import time
 
 import achievements
+import database
 import vimm
 from names import Problem, explain
 from systems import ROOT
@@ -20,6 +21,8 @@ CONSOLES = {1: "Genesis", 2: "N64", 3: "SNES", 4: "GB", 5: "GBA", 6: "GBC", 7: "
             16: "GameCube", 18: "DS", 19: "Wii", 21: "PS2", 39: "Saturn", 40: "Dreamcast", 41: "PSP"}
 REGIONS = ("USA", "World", "Europe")  # The order to prefer releases in, when achievements work with several.
 MOST = 500  # The site gives no more at once.
+
+UNFINISHED = re.compile(r"\((?:[^()]*\s)?(?:Demo|Beta|Proto|Prototype|Sample|Kiosk)\b[^()]*\)")  # As the official names say it.
 
 
 def get_user():
@@ -55,15 +58,25 @@ def releases(files):
     return sorted(names, key=place)
 
 
-def owned(title, folder, names, root):
-    """A game that's here already, or None. Any release counts: `make achievements` says whether it's the right one."""
-    folders = ("gb", "gbc") if folder in ("gb", "gbc") else (folder,)
-    titles = {achievements.simplify(name) for name in (title, *names)}
-    return next((path.name for name in folders for path in sorted((root / name).glob("*"))
-                 if path.name != "systeminfo.txt" and achievements.simplify(path.stem) in titles), None)
+def owned(game, folder, names, root, known):
+    """A game that's here already, as folder/name, or None. Any release counts: `make achievements` says whether it's the right one.
+
+    What was read from a file's contents goes before its name. A demo isn't the game, but one disc of a set is taken as having it.
+    """
+    titles = {achievements.simplify(name) for name in (game["Title"], *names)}
+    for place in ("gb", "gbc") if folder in ("gb", "gbc") else (folder,):
+        for path in sorted((root / place).glob("*")):
+            row = known.get(place, {}).get(database.text(path.name), {})
+            title = re.sub(r"\.\w{2,4}$", "", row.get("official") or "") or path.stem
+            if row.get("achievements_id"):
+                same = row["achievements_id"] == game["ID"]
+            else:
+                same = path.name != "systeminfo.txt" and not UNFINISHED.search(title) and achievements.simplify(title) in titles
+            if same:
+                return f"{place}/{path.name}"
 
 
-def match(game, key, root):
+def match(game, key, root, known):
     """Find one game's page. Returns (folder, name, number), or says why not and returns None."""
     title, console = game["Title"], CONSOLES.get(game["ConsoleID"])
     if not console:
@@ -71,13 +84,13 @@ def match(game, key, root):
     if title.startswith("~"):
         return print(f"  skipped  {title}  (not an official release)")
     folder = vimm.FOLDERS[console]
-    if here := owned(title, folder, (), root):
-        return print(f"  here     {folder}/{here}")
+    if here := owned(game, folder, (), root, known):
+        return print(f"  here     {here}")
     time.sleep(vimm.PAUSE)
     answer = achievements.ask_site("GetGameHashes", key, i=game["ID"])
     names = releases(answer.get("Results") or [] if isinstance(answer, dict) else [])
-    if here := owned(title, folder, names, root):
-        return print(f"  here     {folder}/{here}")
+    if here := owned(game, folder, names, root, known):
+        return print(f"  here     {here}")
     results = {}
     for name in names:
         asked = name.split(" (")[0]
@@ -104,8 +117,9 @@ def main(args=None, root=ROOT, confirm=vimm.confirm):
             achievements.save(achievements.KEY, key.encode(), 0o600)
         achievements.save(USER, user.encode())
         print(f"Games on your Want to Play list: {len(games)}", flush=True)
+        known = database.known(root)
         for game in games:
-            if page := match(game, key, root):
+            if page := match(game, key, root, known):
                 found.append(page)
     except (Problem, vimm.Stuck, OSError, ValueError, KeyError) as error:
         print(f"Stopped: {explain(error)}")

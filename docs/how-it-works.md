@@ -158,6 +158,7 @@ flowchart LR
 - **The page goes by the name**, because the archive is gone once a game is ready. It follows `make rename`, and any rename after the first `make games`. If two pages fit, it stays unknown.
 - **New contents clear what was known.** If a file's size or date changes, its checksum, official name, achievements and page are emptied, unless a newer download explains it.
 - **`make names` and `make achievements` only add to games that are in the database already.** Run `make games` first, and after adding games. They tell you if any were left out.
+- **`make wanted` and `make find` use it to spot games you have under another name.** They only trust a row if the file's size and date are still the same.
 - **Your RetroAchievements key isn't in it.** That stays in `~/.config/rom-tools`, where only you can read it.
 
 ## The download list

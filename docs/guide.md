@@ -171,7 +171,7 @@ Do you have a game's name, but not its link? For example, because your copy is d
 make find GAMES="gc/Pikmin (USA); psp/Patapon (USA)"
 ```
 
-Write the folder, then the file's name. Put `;` between games. A page is only added to `downloads.txt` if its title, regions and version are all the same. Otherwise you see what the site found, and add the right one with `make queue`. Demos, prototypes, hacks and single discs of a set are never added by themselves.
+Write the folder, then the file's name. Put `;` between games. A page is only added to `downloads.txt` if its title, regions and version are all the same. Otherwise you see what the site found, and add the right one with `make queue`. Demos, prototypes, hacks and single discs of a set are never added by themselves. If you have the game under another name, and [the database](how-it-works.md#the-games-database) knows, it tells you, but still adds the page.
 
 **Replacing a damaged game?** The tools never replace a game that's already there. Move the old one out of its folder first, and keep it until the new one works.
 
@@ -182,7 +182,7 @@ Write the folder, then the file's name. Put `;` between games. A page is only ad
 It only picks a release that RetroAchievements lists for that game, and prefers USA, then World, then Europe. You see everything it found before anything is added.
 
 - **found**: it can go on your list.
-- **here**: you have a release of this game. `make achievements` says whether it's the right one.
+- **here**: you have a release of this game. `make achievements` says whether it's the right one. A file with another name counts too, once `make games` and then `make names` or `make achievements` have looked at it. A demo or prototype doesn't count, but one disc of a set does.
 - **unsure**: no page is certainly the right release. That's always so for games with several discs. Look at the link, and add the page with `make queue`.
 - **skipped**: a hack or homebrew game, or a console these tools don't know.
 

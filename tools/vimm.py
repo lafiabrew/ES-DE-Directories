@@ -31,6 +31,7 @@ import webbrowser
 from pathlib import Path
 from typing import NamedTuple
 
+import database
 import discs
 import linux
 from archives import ARCHIVES, Zip
@@ -568,7 +569,12 @@ def add_names(queue, root):
     return 1 if problem else 0
 
 
-def add_page(queue, root, folder, name, number):
+def release(name):
+    """An official name without its languages and file type, which don't make it another release."""
+    return re.sub(r" \([A-Z][a-z](,[A-Z][a-z])*\)|\.\w{2,4}$", "", name)
+
+
+def add_page(queue, root, folder, name, number, known={}):
     """Put a page that was found on the list, unless it's been there. Returns whether it was added."""
     added = False
     if number in queue.done():
@@ -579,8 +585,13 @@ def add_page(queue, root, folder, name, number):
         queue.save([*queue.lines(), Item(number, folder, name=name)])
         added = True
         print(f"  added    {folder}/{name}  {PAGE}{number}", flush=True)
-    if there := [path.name for path in (root / folder).glob("*") if path.stem == name]:
+    there = [path.name for path in (root / folder).glob("*") if path.stem == name]
+    if there:
         print(f"             {there[0]} is still in {folder}. Move it away before make {folder}, or the new one is kept beside it, unopened")
+    for place in ("gb", "gbc") if folder in ("gb", "gbc") else (folder,):
+        for file, row in known.get(place, {}).items():
+            if file not in there and (row["page"] == number or row["official"] and release(row["official"]) == release(name)):
+                print(f"             You have this game already, as {place}/{file}")
     return added
 
 
@@ -590,6 +601,7 @@ def find(queue, root, text):
     if not games:
         print('Say which games, with their folder: make find GAMES="gc/Pikmin (USA); psp/Patapon (USA)"')
         return 1
+    known = database.known(root)
     added = unsure = 0
     for game in games:
         folder, _, name = game.replace("\\", "/").rpartition("/")
@@ -616,7 +628,7 @@ def find(queue, root, text):
             if len(results) > 10:
                 print(f"             and {len(results) - 10} more")
             continue
-        added += add_page(queue, root, folder, name, same[0].number)
+        added += add_page(queue, root, folder, name, same[0].number, known)
     print(f"Added {added} to {LIST}. {unsure} unsure." + (" Next: make download" if added else ""))
     return 1 if unsure else 0
 

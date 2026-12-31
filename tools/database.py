@@ -54,3 +54,23 @@ def note(root, facts):
             print(f"  {NAME} doesn't have {new} of these yet. To keep what was found: make games, then this again")
     except (OSError, sqlite3.Error) as error:
         print(f"Couldn't add this to {NAME}: {error}")
+
+
+def known(root):
+    """What the database knows, as {folder: {file name: row}}. Leaves out games that are gone or have changed since."""
+    found = {}
+    if not (root / NAME).exists():
+        return found
+    try:
+        with opened(root) as data:
+            for row in data.execute("SELECT * FROM files WHERE gone IS NULL ORDER BY folder, name"):
+                try:
+                    stat = (root / row["folder"] / row["name"]).stat()
+                except OSError:
+                    continue
+                if (stat.st_size, stat.st_mtime_ns) == (row["size"], row["modified"]):
+                    found.setdefault(row["folder"], {})[row["name"]] = dict(row)
+    except (OSError, sqlite3.Error) as error:
+        print(f"Couldn't read {NAME}, so games are only compared by file name: {error}")
+        return {}
+    return found

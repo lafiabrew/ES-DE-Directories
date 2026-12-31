@@ -11,6 +11,7 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
+import database
 import discs
 import systems
 import vimm
@@ -147,6 +148,28 @@ class FindTest(Case):
         self.assertIn("downloaded before", output)
         self.assertIn("Game (USA).chd is still in psp", output)
         self.assertEqual(self.list.read_text(), f"# done 2026-12-28 {PSP} psp Game (USA).7z\n")
+
+    def test_a_game_under_another_name_is_mentioned_and_still_added(self):
+        for folder, facts, same in (("psp", {"page": "23755"}, True), ("psp", {"official": "Game (USA)"}, True), ("psp", {"official": "Game (USA) (En,Fr).iso"}, True),
+                                    ("psp", {}, False), ("psp", {"official": "Game (Europe)", "page": "1"}, False), ("psp", {"official": "Game (USA) (Rev 1)"}, False),
+                                    ("gb", {"official": "Game (USA)"}, True), ("gbc", {"official": "Game (USA)"}, True)):
+            with self.subTest(folder=folder, facts=facts):
+                self.list.unlink(missing_ok=True)
+                (self.root / database.NAME).unlink(missing_ok=True)
+                path = self.root / folder / "mine.chd"
+                path.parent.mkdir(exist_ok=True)
+                path.touch()
+                row = {"folder": folder, "name": path.name, "size": 0, "modified": path.stat().st_mtime_ns, **facts}
+                with database.opened(self.root) as data, data:
+                    data.execute(f"INSERT INTO files ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
+                queue, output = vimm.Queue(self.root), io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    vimm.add_page(queue, self.root, "gbc" if folder == "gb" else folder, "Game (USA)", "23755", database.known(self.root))
+                self.assertEqual(f"already, as {folder}/mine.chd" in output.getvalue(), same, output.getvalue())
+                self.assertIn("23755", self.list.read_text())
+                if folder == "psp":
+                    self.list.unlink()
+                    self.assertEqual("already, as" in self.find("psp/Game (USA)", self.row(23755, "Game"))[1], same)
 
     def test_it_stops_at_a_check_for_a_person(self):
         code, output = self.find("psp/A (USA); psp/B (USA)", '<form id="turnstile-form">')
