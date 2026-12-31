@@ -29,8 +29,28 @@ These aren't new tools. Each needs somebody with the game or the drive.
 | Idea | What's in the way |
 |---|---|
 | Saves for Azahar and Fractal in `make saves` | Someone has to find where they are, and whether USB can read them |
+| Dolphin Duo's saves in `make saves` | Nothing: USB can read them. It comes before any of the choices below |
+| The same GameCube saves in Dolphin and Dolphin Duo | [A choice between three ways](#one-set-of-saves-for-dolphin-and-dolphin-duo) |
 | Saves that move between PC and handheld | Two changed copies of one save need a person to choose. A mistake loses progress |
 | Pictures and descriptions for a frontend | ES-DE has its own scraper, so this may not be worth it |
+
+### One set of saves for Dolphin and Dolphin Duo
+
+[Dolphin Duo can link a Game Boy Advance](notes.md#linking-a-game-boy-advance-to-a-gamecube-game) and regular Dolphin can't, so a game you want to link may have its save in the wrong app.
+
+**They can't share one folder.** Android keeps each app's folder private, and neither app asks for access to all files. Dolphin has a setting for another save folder, but its code can't use the kind of shared folder Android offers. We read this in the code and haven't tried it.
+
+**Copying should work.** Both keep GameCube saves as `.gci` files, in the same layout. We haven't tried this either.
+
+| Way | What you'd do | The catch |
+|---|---|---|
+| **1. Link games only in Duo** (our pick) | Copy those saves over once, and carry on in Duo | Regular Dolphin's copy stays at the old point |
+| **2. Duo for every GameCube game** | Copy every save over, and make Duo the main app | It's an unofficial build of an older Dolphin |
+| **3. A command that copies the newer save each way** | Run it when you switch apps | It needs the PC and USB each time. If both saves changed, a person has to choose |
+
+Whichever it is, back up both apps first, close them, and never replace a save without asking. Save inside the game before switching, because save states may not work in the other version. Pokemon Colosseum is a good first one to try.
+
+It's proven when a copied save loads in Duo, saves again, and the original in regular Dolphin hasn't changed.
 
 ## What we'd leave out
 
