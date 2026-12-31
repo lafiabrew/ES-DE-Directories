@@ -45,6 +45,7 @@ flowchart TD
 | `.iso` to `.chd` | The raw SHA-1 in the `.chd` header equals the disc's, and `chdman verify` agrees with that header |
 | `.cue` to `.chd` | `chdman extractcd` turns it back into tracks, and those are compared |
 | `.iso` to `.rvz` | `dolphin-tool verify` gives the same SHA-1 as the disc |
+| `.ciso` in an archive, to `.rvz` | `nodtool` rebuilds the full disc, and its SHA-1 has to be on the Redump list. Then it's the same as for an `.iso` |
 
 **For a `.cue`, the disc's data is proven, but not every line of the sheet:**
 
@@ -64,6 +65,7 @@ flowchart TD
 | [roms.py](../tools/roms.py) | Gets a folder's games ready | `make status`, `make psp` and so on |
 | [archives.py](../tools/archives.py) | Opens `.zip` and `.7z`, and refuses any that can't be trusted | |
 | [discs.py](../tools/discs.py), [isos.py](../tools/isos.py) | Shrink discs, and prove that the result holds the identical disc | |
+| [nod.py](../tools/nod.py) | Turns a GameCube or Wii `.ciso` back into the full disc | |
 | [files.py](../tools/files.py) | Saves and moves files without ever replacing one | |
 | [names.py](../tools/names.py) | Finds official names by contents | `make names`, `make rename` |
 | [originals.py](../tools/originals.py) | Proves which originals a finished game holds completely, and deletes the ones you choose | `make originals` |
@@ -114,7 +116,7 @@ flowchart TD
 - **`make sync` writes to one place at a time**: `/sdcard/ROMs`, or the `ROMs` folder on the microSD card you chose. The card was only tried with a pretend handheld in the tests. `make saves` doesn't copy from it, but says so if there are saves beside the games.
 - **A CD's name goes by one track.** The lists have one track of each disc, so `make names` doesn't check the others. If several games share that track, it says so and renames nothing.
 - **`make originals` only offers a loose `.iso`** whose whole checksum is the one inside a finished game. A GameCube or Wii game is found by its name, so it's kept if you renamed the game since. Everything else stays, with the reason.
-- **Work in progress needs room on the Linux drive:** for a disc in an archive, about the unpacked disc plus the result, and for a `.cue` the disc a second time.
+- **Work in progress needs room on the Linux drive:** for a disc in an archive, about the unpacked disc plus the result. A `.cue` needs the disc a second time, and a `.ciso` needs the full disc as well.
 
 `make backup` and `make health` share a list of checksums. If a file's checksum changed while its size and date didn't, it's reported as damaged, and it isn't copied.
 
@@ -132,6 +134,7 @@ flowchart TD
 | `../ROMs saves` | Dated backups of the handheld's saves |
 | `/var/tmp/rom-tools` | Work in progress, locks and `auto.log`. On the Linux drive, because `chdman` is about ten times slower on the Windows one |
 | `~/.cache/rom-names` | Downloaded lists of names |
+| `~/.cache/rom-nodtool` | The downloaded `nodtool`, for `.ciso` discs |
 
 The two folders beside yours are named after it, so a folder called `Games` gets `Games saves`. None of this is in git.
 

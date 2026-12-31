@@ -12,6 +12,7 @@ from files import CHUNK, Busy, Gap, Keep, place, read, sha1
 from isos import disc_data, disc_length, second_layer
 
 WORK = Path("/var/tmp/rom-tools")  # On the Linux drive: chdman is ten times slower on the Windows drive.
+NOD_CACHE = Path.home() / ".cache" / "rom-nodtool"
 CD_SECTOR = 2352
 IGNORED_IN_CUE = ("FLAGS", "REM", "CATALOG", "ISRC", "TITLE", "PERFORMER", "SONGWRITER")
 
@@ -67,8 +68,10 @@ class Workspace:
 
 
 def disc_types(system):
-    """The kinds of disc a system has: .iso, .cue for CDs, or both."""
-    if system.rvz or system.chd[0] == "createdvd":
+    """The kinds of disc a system has: .iso, .cue for CDs, or both. GameCube and Wii discs can also be a .ciso."""
+    if system.rvz:
+        return (".iso", ".ciso")
+    if system.chd[0] == "createdvd":
         return (".iso", ".cue") if system.cds else (".iso",)
     return (".cue",)
 
@@ -81,6 +84,8 @@ def sort_contents(archive, system):
     games, shrink = pick(system.games), False
     if not games and system.shrunk:
         games, shrink = pick(disc_types(system)), True
+        # A full disc is better than one that has to be rebuilt.
+        games = [entry for entry in games if not entry.name.lower().endswith(".ciso")] or games
     if not games:
         types = [*system.games, *disc_types(system)] if system.shrunk else system.games
         raise Gap(f"no {' or '.join(types)} inside")
@@ -229,21 +234,29 @@ def exact_copy(iso, target, system):
 def shrink_archive(work, archive, entries, folder, system):
     """Shrink every disc in an archive. Returns True if that used every byte of them."""
     work.empty()
+    if any(entry.name.lower().endswith(".ciso") for entry in entries):
+        import nod  # Here, because it needs modules that need this one.
+        nod.get_ready(system, NOD_CACHE)
     unpacked = {take_out(archive, entry, work.folder): entry for entry in entries}
     parts = {path: [path, *(read_cue(path)[0] if path.suffix.lower() == ".cue" else [])] for path in unpacked if path.suffix.lower() != ".bin"}
     if unused := set(unpacked).difference(*parts.values()):
         raise Keep(f"no .cue inside uses {min(unused).name}")
     complete = True
     for disc, files in parts.items():
-        copy = disc
-        if disc.suffix.lower() == ".iso" and length_of(disc, system) != disc.stat().st_size:
+        copy, official = disc, None
+        if disc.suffix.lower() == ".ciso":
+            copy, official = nod.full_disc(work, disc, system, NOD_CACHE)
+            length_of(copy, system)
+        elif disc.suffix.lower() == ".iso" and length_of(disc, system) != disc.stat().st_size:
             copy, complete = exact_copy(disc, work.folder / "exact" / disc.name, system), False
 
-        def confirm(disc=disc, copy=copy, files=files):
-            if not all(matches(path, unpacked[path]) for path in files) or copy != disc and sha1(read(copy)) != disc_sha1(disc, system):
+        def confirm(disc=disc, copy=copy, files=files, official=official):
+            if not all(matches(path, unpacked[path]) for path in files) or copy != disc and sha1(read(copy)) != (official or disc_sha1(disc, system)):
                 raise Keep("the unpacked copy was damaged. Try again")
 
         shrink(work, copy, folder / f"{disc.stem}{system.shrunk}", system, confirm)
+        if official:
+            copy.unlink()  # It's big, and there may be more discs.
     return complete
 
 

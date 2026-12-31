@@ -125,7 +125,7 @@ flowchart TD
 | `xbox` | `.zip`, `.7z` with an `.iso` or `.xiso` inside | That file | **Deleted** |
 | `psx`, `saturn`, `segacd`, `dreamcast` | `.zip` or `.7z` with a `.cue` and its `.bin` files | `.chd` | **Deleted** |
 | `ps2`, `psp` | `.zip`, `.7z`, `.iso`. For PS2 games on a CD, an archive with a `.cue` | `.chd` | Archives are **deleted**. Your own `.iso` files move to `ROMs originals`, next to your ROMs folder |
-| `gc`, `wii` | `.zip`, `.7z`, `.iso` | `.rvz` | The same |
+| `gc`, `wii` | `.zip`, `.7z`, `.iso`. In an archive, also a `.ciso`, which needs the internet the first time | `.rvz` | The same |
 | `n3ds` | `.zip`, `.7z` with a `.3ds`, `.cci` or `.cxi` inside | That file | **Deleted** |
 
 **Some consoles are new**, and we haven't played their results on the handheld yet. [See which](consoles.md#which-app-plays-it), and try one game first.

@@ -1,6 +1,7 @@
 """Tests for shrinking discs. They use the real chdman and 7-Zip, on small made-up discs."""
 
 import contextlib
+import hashlib
 import io
 import os
 import shutil
@@ -12,7 +13,9 @@ from pathlib import Path
 from unittest import mock
 
 import discs
+import nod
 import roms
+from systems import SYSTEMS
 
 
 def iso(sectors=60):
@@ -32,6 +35,12 @@ def cd(name, sound=True):
         files[f"{name} (Track 2).bin"] = os.urandom(300 * 2352)
         cue += f'FILE "{name} (Track 2).bin" BINARY\r\n  TRACK 02 AUDIO\r\n    FLAGS DCP\r\n    INDEX 00 00:00:00\r\n    INDEX 01 00:02:00\r\n'
     return {f"{name}.cue": cue.encode(), **files}
+
+
+def named(name):
+    entry = mock.Mock(size=1)
+    entry.name = name
+    return entry
 
 
 @unittest.skipUnless(shutil.which("chdman") and shutil.which("7z"), "needs chdman and 7-Zip")
@@ -429,6 +438,72 @@ class DiscsTest(unittest.TestCase):
             code, output = self.run_tool("ready", "gc")
             self.assertIn("clashes with a different Good.rvz", output)
             self.assertTrue((gc / "Good.zip").exists())
+
+    def ciso(self, listed=True, rebuilds=True):
+        """Run `make gc` on a .ciso, with pretend programs. Returns the exit code, output and files."""
+        gc = self.root / "gc"
+        gc.mkdir(exist_ok=True)
+        disc = b"GTSE01" + bytes(22) + bytes.fromhex("c2339f3d") + b"Game" * 1000
+        self.pack(gc / "Game.zip", {"Game.ciso": b"CISO packed", "Vimm's Lair.txt": b"Hello"})
+
+        def run(work, *command, says):
+            if command[1] == "convert" and command[0] == "nodtool":
+                self.assertEqual(command[2].read_bytes(), b"CISO packed")
+                command[3].write_bytes(disc if rebuilds else b"")
+                return rebuilds
+            if command[1] == "convert":
+                command[command.index("-o") + 1].write_bytes(command[command.index("-i") + 1].read_bytes())
+                return True
+            return says == hashlib.sha1(command[command.index("-i") + 1].read_bytes()).hexdigest()
+
+        names = f"sha1 {(hashlib.sha1(disc).hexdigest() if listed else '0' * 40).upper()} )"
+        with (mock.patch.object(discs, "GC_SIZES", (len(disc),)), mock.patch.object(discs.Workspace, "run", run),
+              mock.patch.object(discs, "program", lambda name: name), mock.patch.object(nod, "nodtool", lambda cache: "nodtool"),
+              mock.patch.object(nod, "fetch", lambda path: names)):
+            code, output = self.run_tool("ready", "gc")
+        return code, output, self.files(gc)
+
+    def test_a_ciso_becomes_a_full_disc_first(self):
+        code, output, files = self.ciso()
+        self.assertEqual((code, files), (0, ["Game.rvz"]), output)
+        code, output, files = self.ciso()  # The same game again.
+        self.assertEqual((code, files), (0, ["Game.rvz"]), output)
+
+    def test_a_ciso_stays_unless_its_disc_is_official(self):
+        code, output, files = self.ciso(listed=False)
+        self.assertEqual((code, files), (1, ["Game.zip"]), output)
+        self.assertIn("isn't on the official list", output)
+        code, output, files = self.ciso(rebuilds=False)
+        self.assertEqual((code, files), (1, ["Game.zip"]), output)
+        self.assertIn("could not rebuild", output)
+
+    def test_a_full_disc_is_used_before_a_ciso(self):
+        entries = [named("Game.ciso"), named("Game.iso")]
+        games, others, shrink = discs.sort_contents(mock.Mock(entries=entries), SYSTEMS["gc"])
+        self.assertEqual(([game.name for game in games], others, shrink), (["Game.iso"], ["Game.ciso"], True))
+
+    def test_a_ciso_waits_when_the_list_cannot_be_downloaded(self):
+        for problem in (OSError("no internet"), nod.http.client.IncompleteRead(b""), nod.Problem("not a list")):
+            with (mock.patch.object(nod, "nodtool", lambda cache: "nodtool"), mock.patch.object(nod, "fetch", side_effect=problem),
+                  mock.patch.object(discs, "take_out") as take_out, self.assertRaisesRegex(discs.Keep, "when you're online")):
+                discs.shrink_archive(mock.Mock(), None, [named("Game.ciso")], self.root, SYSTEMS["gc"])
+            take_out.assert_not_called()
+
+    def test_only_the_known_nodtool_is_used(self):
+        cache = self.scratch / "cache"
+        with (mock.patch.object(nod.shutil, "which", return_value=None), mock.patch.object(nod.platform, "machine", return_value="x86_64"),
+              mock.patch.object(nod.platform, "system", return_value="Linux"), mock.patch.object(nod, "get", return_value=b"other"),
+              contextlib.redirect_stdout(io.StringIO())):
+            with self.assertRaisesRegex(discs.Keep, "isn't the file it should be"):
+                nod.nodtool(cache)
+            self.assertFalse(cache.exists())
+            with mock.patch.dict(nod.SHA256, x86_64=hashlib.sha256(b"other").hexdigest()):
+                self.assertEqual(Path(nod.nodtool(cache)).read_bytes(), b"other")
+            with mock.patch.object(nod.platform, "system", return_value="Darwin"):
+                with self.assertRaisesRegex(discs.Keep, "put it on your PATH"):
+                    nod.nodtool(self.scratch / "empty")
+                with mock.patch.object(nod.shutil, "which", return_value="/bin/nodtool"):
+                    self.assertEqual(nod.nodtool(self.scratch / "empty"), "/bin/nodtool")
 
 
 if __name__ == "__main__":
