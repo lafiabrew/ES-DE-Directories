@@ -21,6 +21,7 @@ class Pretend:
 
     def __init__(self, *screens, end="end 70.7s frames 1859 foe 0 me 107 seen true"):
         self.screens, self.end, self.did = list(screens), end, []
+        self.flash = []  # Screens that show by themselves after a fight, before the one that stays.
 
     def shell(self, command):
         if command.startswith("dumpsys"):
@@ -31,6 +32,8 @@ class Pretend:
             return ""
         asked = command.split(f"{budokai.FIGHTER} ")[1]
         if asked == "screen":
+            if self.flash and "140" in self.did:
+                return f"{self.flash.pop(0)} 3"
             return f"{self.screens[0]} 3"
         self.did.append(asked.split(" ")[0])
         if asked.startswith("press") and len(self.screens) > 1:
@@ -62,6 +65,12 @@ class BudokaiTest(unittest.TestCase):
         self.assertIn("0 of 1 won", said)
         self.assertIn("Goku 107, opponent 0", said)
         self.assertEqual(pretend.did[-1], "lost")
+
+    def test_a_bracket_that_only_flashes_up_is_a_loss(self):
+        pretend = Pretend("bracket", "sorry")
+        pretend.flash = ["unknown", "bracket", "bracket"]
+        self.assertIn("0 of 1 won", self.play(pretend))
+        self.assertEqual(pretend.did, ["press", "140", "lost"])
 
     def test_it_finds_its_way_from_the_menu(self):
         pretend = Pretend("menu", "level", "character", "custom", "bracket", "bracket")

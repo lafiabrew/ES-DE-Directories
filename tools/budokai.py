@@ -22,6 +22,7 @@ FIGHTER = "/data/local/tmp/thorbot"
 PICTURES = "/data/local/tmp/thorframes"  # Small pictures of the last fight, to see what went wrong.
 CONTROLLER = "Odin Controller"
 PATIENCE = 45  # Seconds to wait for a menu.
+STAYS = 6  # Seconds the bracket has to stay after a fight, to count as a win.
 
 
 def build():
@@ -77,6 +78,14 @@ class Game:
             time.sleep(1.5)
         return "unknown"
 
+    def after_fight(self):
+        """The screen a fight leads to. The bracket also shows for about 2 seconds after a loss, so it has to stay."""
+        screen = self.screen()
+        until = time.monotonic() + STAYS
+        while screen == "bracket" and time.monotonic() < until:
+            screen = self.screen()
+        return screen
+
     def to_bracket(self):
         """Go through the menus to the next match. It never presses anything on a screen it doesn't know."""
         for _ in range(6):
@@ -101,7 +110,7 @@ class Game:
         end = self.fighter(f"140 {PICTURES}").split("\n")[-1]
         if not end.endswith("seen true"):
             raise Problem(f"No fight started. The fighter said: {end[:200]}")
-        screen = self.screen()
+        screen = self.after_fight()
         if screen == "unknown":
             raise Problem("The fight is over, but the next screen is new to it, so this one isn't counted. Have a look at the handheld.")
         won = screen == "bracket"

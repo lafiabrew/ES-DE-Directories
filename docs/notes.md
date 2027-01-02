@@ -137,7 +137,8 @@ RetroArch only logs in when a game starts, so a wrong password shows up late.
 `make budokai` plays the World Tournament in Dragon Ball Z: Budokai (USA), in ARMSX2 on an AYN Thor. **Nothing else was tried**: no other handheld, game, fighter or difficulty. Open World Tournament first, with the cursor on Goku.
 
 - **It plays like a person would**: it reads the health bars, ki and grass from the screen, and presses the controller's buttons. It doesn't read or change the game's memory.
-- **It reached the Novice final once, and lost it.** Of the matches it kept count of, it won 6 and lost 24. 16 of those losses were ring-outs.
+- **It reached the Novice final once, and lost it.** It counted 6 wins and 24 losses, 16 of them by ring-out, but some of those wins may have been losses (see the next point).
+- **The bracket also shows for about 2 seconds after a loss**, before the "sorry" screen. We saw this in PCSX2 on a PC. `make budokai` used to count that as a win, so now the bracket has to stay for 6 seconds. The new check hasn't been tried on the Thor yet.
 - **Several overlapping `screencap` runs see more.** One at a time gave about 11 pictures a second, and three at once about 26.
 - **Guard with up or down gets away from the edge best**, in its own scores.
 - **It remembers what worked** in `/data/local/tmp/thorlearn.json` on the handheld.
