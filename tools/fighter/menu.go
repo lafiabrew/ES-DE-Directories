@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/hex"
 	"fmt"
+	"strings"
 )
 
 // grid: the average colour of each of 16 by 9 blocks
@@ -46,7 +47,9 @@ func (f frame) screen() (string, int) {
 		d /= len(grid)
 		closest = min(closest, d)
 		if d < best {
-			name, best = k, d
+			// a menu with several looks has more words after its name
+			name, _, _ = strings.Cut(k, " ")
+			best = d
 		}
 	}
 	return name, closest

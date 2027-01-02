@@ -107,8 +107,8 @@ class BudokaiTest(unittest.TestCase):
             self.assertIn("FIGHTS=5", said.getvalue())
 
     def test_each_menu_has_a_full_grid(self):
-        grids = re.findall(r'"(\w+)": +"([0-9a-f]+)"', (budokai.SOURCE / "screens.go").read_text())
-        self.assertEqual({name for name, _ in grids}, {"sorry", "menu", "level", "bracket"})
+        grids = re.findall(r'"([\w ]+)": +"([0-9a-f]+)"', (budokai.SOURCE / "screens.go").read_text())
+        self.assertEqual({name for name, _ in grids}, {"sorry", "menu", "level", "bracket", "bracket final"})
         self.assertEqual({len(grid) for _, grid in grids}, {16 * 9 * 3 * 2})
 
     @unittest.skipUnless(shutil.which("go"), "needs Go")
@@ -116,6 +116,12 @@ class BudokaiTest(unittest.TestCase):
         result = subprocess.run(["go", "vet", "."], cwd=budokai.SOURCE, capture_output=True, text=True,
                                 env={**os.environ, "CGO_ENABLED": "0", "GOOS": "android", "GOARCH": "arm64"})
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(shutil.which("go"), "needs Go")
+    def test_the_fighter_recognises_its_menus(self):
+        result = subprocess.run(["go", "test", "."], cwd=budokai.SOURCE, capture_output=True, text=True,
+                                env={**os.environ, "CGO_ENABLED": "0"})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 if __name__ == "__main__":
