@@ -132,6 +132,18 @@ RetroArch only logs in when a game starts, so a wrong password shows up late.
 - **A complete disc is almost 8 GB.** Much of that is padding and a part for DVD players, which games don't use.
 - **On a Snapdragon chip, add a Turnip graphics driver** in its settings. Without one, some games are slower or look wrong.
 
+## Letting the Thor play Budokai
+
+`make budokai` plays the World Tournament in Dragon Ball Z: Budokai (USA), in ARMSX2 on an AYN Thor. **Nothing else was tried**: no other handheld, game, fighter or difficulty. Open World Tournament first, with the cursor on Goku.
+
+- **It plays like a person would**: it reads the health bars, ki and grass from the screen, and presses the controller's buttons. It doesn't read or change the game's memory.
+- **It reached the Novice final once, and lost it.** Of the matches it kept count of, it won 6 and lost 24. 16 of those losses were ring-outs.
+- **Several overlapping `screencap` runs see more.** One at a time gave about 11 pictures a second, and three at once about 26.
+- **Guard with up or down gets away from the edge best**, in its own scores.
+- **It remembers what worked** in `/data/local/tmp/thorlearn.json` on the handheld.
+- **It stops at a screen it doesn't know.** That includes the one after winning the final, which it has never seen.
+- **RetroAchievements counts this as a bot**, and [their rules](https://docs.retroachievements.org/guidelines/users/global-leaderboard-and-achievement-hunting-rules.html) don't allow bots for earning achievements. No achievements unlocked while it played, going by ARMSX2's log.
+
 ## Linking a Game Boy Advance to a GameCube game
 
 - **Dolphin 2612 can't do it on Android.** It's an [open request](https://github.com/dolphin-emu/dolphin/pull/14745), and [Dolphin Duo](https://github.com/Krystovirus/Dolphin-Duo) is an unofficial build that includes it. It installs next to the official app, with its own settings and saves.

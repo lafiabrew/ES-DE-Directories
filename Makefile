@@ -4,10 +4,10 @@
 SYSTEMS := $(shell python3 -B tools/systems.py)
 MAKEFLAGS += --keep-going --no-print-directory
 
-export URLS DOWNLOADS LEAVE COPY PATCH HOURS OFF CARD GAMES MINIMIZED HASH FIND
+export URLS DOWNLOADS LEAVE COPY PATCH HOURS OFF CARD GAMES MINIMIZED HASH FIND FIGHTS
 TO ?=
 
-.PHONY: help setup queue find wanted titles download status gaps names rename undo bios achievements compare sync pull space saves restore cards backup health playlists doubles originals apps games doctor patch stats report startup auto progress stop plugins test $(SYSTEMS)
+.PHONY: help setup queue find wanted titles download status gaps names rename undo bios achievements compare sync pull space saves restore cards backup health playlists doubles originals apps games doctor patch stats report startup auto progress stop plugins budokai test $(SYSTEMS)
 
 help: ## List these commands
 	@awk -F ':.*## ' '/^[a-z0-9]+:.*## / { printf "  make %-13s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -103,6 +103,9 @@ doubles: ## List games that are here in several versions, and ask which to keep
 
 plugins: ## Let GTA and Metal Gear Solid on PSP use the right stick, in PPSSPP on the handheld
 	@python3 -B tools/plugins.py
+
+budokai: ## Let the AYN Thor play Budokai's World Tournament by itself. For more than one fight: make budokai FIGHTS=5
+	@python3 -B tools/budokai.py --fights "$$FIGHTS"
 
 setup: ## Install the programs these tools need, after asking
 	@python3 -B tools/programs.py

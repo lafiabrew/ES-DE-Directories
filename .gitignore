@@ -10,6 +10,9 @@
 !/tools/browser/
 !/tools/browser/manifest.json
 !/tools/browser/click.js
+!/tools/fighter/
+!/tools/fighter/*.go
+!/tools/fighter/go.mod
 !/docs/
 !/docs/notes.md
 !/docs/guide.md

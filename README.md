@@ -126,6 +126,7 @@ Click a group to open it. `make` lists them all in your terminal.
 | `make space` | Shows how full the handheld is, and whether the rest of your list fits. `LEAVE="xbox"` keeps something off it, `COPY="xbox"` allows it again | Only `.not-synced.txt` |
 | `make plugins` | Lets some PSP games use the right stick, in PPSSPP on the handheld | Adds files to the handheld |
 | `make cards` | Backs up the saves on a PSP or 3DS memory card, and fetches [exported 3DS games](docs/guide.md#3ds-games) | Adds a backup, and games in `n3ds` |
+| `make budokai` | Plays Novice matches in the World Tournament of Dragon Ball Z: Budokai by itself, as Goku, [on an AYN Thor](docs/notes.md#letting-the-thor-play-budokai). `FIGHTS=5` plays more than one | The game's own save, as when you play |
 
 </details>
 

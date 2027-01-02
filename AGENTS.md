@@ -28,6 +28,7 @@ make status            # what's waiting
 | `make`, `make status`, `make gaps`, `make names`, `make bios`, `make achievements`, `make compare`, `make progress`, `make report`, `make stats`, `make doctor`, `make apps`, `make space` without `LEAVE` or `COPY`, `make test` | Yes. They don't change games or the handheld |
 | `make games`, `make health`, `make saves`, `make playlists`, `make queue`, `make find`, `make wanted`, `make titles` | They only add notes, backups or lists |
 | `make sync`, `make pull`, `make plugins`, `make backup`, `make cards`, `make patch`, `make startup`, `make setup` | They add files to a device, drive or this folder, or install programs. Ask first |
+| `make budokai` | It takes over the handheld's buttons. Only when asked |
 | `make <folder>`, `make auto`, `make download`, `make rename`, `make undo`, `make doubles`, `make originals`, `make restore`, `make stop` | They move, rename or delete files, or interrupt a job. Only when asked |
 
 ## Changing the tools

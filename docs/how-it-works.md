@@ -6,7 +6,7 @@ For whoever wants to trust these tools, or change them. To use them, read [the g
 
 **To change them:** [What each file does](#what-each-file-does) · [Where things are kept](#where-things-are-kept) · [The background job](#the-background-job) · [Add a console](#add-a-console) · [Tests](#tests)
 
-Everything is plain Python with no packages to install. The one program it fetches by itself is RAHasher, for `make achievements`, with a fixed checksum. The [Makefile](../Makefile) only gives each command a short name.
+Everything is plain Python with no packages to install. The one exception is the fighter for `make budokai`, which needs Go. The one program it fetches by itself is RAHasher, for `make achievements`, with a fixed checksum. The [Makefile](../Makefile) only gives each command a short name.
 
 ## The path of a game
 
@@ -78,6 +78,7 @@ flowchart TD
 | [cards.py](../tools/cards.py) | Reads PSP and 3DS memory cards through Windows | `make cards` |
 | [space.py](../tools/space.py) | Room on the handheld, and what stays off it | `make space` |
 | [plugins.py](../tools/plugins.py) | Adds PPSSPP plugins to the handheld | `make plugins` |
+| [budokai.py](../tools/budokai.py), [fighter/](../tools/fighter) | Goes through the menus of Dragon Ball Z: Budokai, and fights. The fighter is written in Go, because it runs on the handheld | `make budokai` |
 | [library.py](../tools/library.py) | Copies the library to a second drive, and finds damage | `make backup`, `make health` |
 | [sets.py](../tools/sets.py) | Several discs, several versions | `make playlists`, `make doubles` |
 | [vimm.py](../tools/vimm.py), [browser/](../tools/browser) | The download list, and the add-on that clicks Download | `make queue`, `make download` |
